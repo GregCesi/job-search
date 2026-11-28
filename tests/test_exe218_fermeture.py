@@ -465,24 +465,43 @@ class TestRenvoi:
 
 
 class TestNeFermePas:
+    # EXE-226 : un formulaire EDITx ouvert est « ouverte » ; une page d'accueil
+    # sort au motif « pas de lien direct pour postuler », sans être dite fermée.
     @pytest.mark.parametrize(
-        ("editx", "forme"),
+        ("editx", "forme", "ouverture", "motif"),
         [
-            (_editx(type_="email", action="jobs@exemple.be"), "mail"),
-            (_editx(type_="editx", action=None), "formulaire"),
-            (_editx(action="https://www.ama.be/"), "accueil"),
+            (
+                _editx(type_="email", action="jobs@exemple.be"),
+                "formulaire",
+                "ouverte",
+                None,
+            ),
+            (_editx(type_="editx", action=None), "formulaire", "ouverte", None),
+            (
+                _editx(action="https://www.ama.be/"),
+                "accueil",
+                "non vérifiable",
+                "pas de lien direct pour postuler",
+            ),
         ],
         ids=["critere_22", "critere_23", "critere_24"],
     )
-    def test_criteres_22_23_24_non_verifiable(self, client, monkeypatch, editx, forme):
+    def test_criteres_22_23_24_non_verifiable(
+        self, client, monkeypatch, editx, forme, ouverture, motif
+    ):
         pages = _pages_temoin()
         pages[EDITX_API_20200] = _rep(EDITX_API_20200, editx)
         pages["https://www.ama.be/"] = _rep("https://www.ama.be/", "<html>AMA</html>")
         oid = _temoin(client, monkeypatch, pages)
-        _assert_reste(client, oid)
+        if motif is None:
+            _assert_reste(client, oid)
+        else:
+            a = _file(client, oid)
+            assert a["file"] is None
+            assert a["motif"] == motif
         p = _parcours(client, oid)
         assert p["fin"]["forme"] == forme
-        assert p.get("ouverture") == "non vérifiable"
+        assert p.get("ouverture") == ouverture
 
     @pytest.mark.parametrize(
         "reponse",

@@ -310,7 +310,9 @@ class TestMarquesEtJumelles:
             base, P3, fin_forme="accueil", fin_adresse="https://www.mistral.test/"
         )
         _ouvrir(page, front_url)
-        expect(_ligne(page, P3)).to_contain_text("page d'accueil de l'employeur")
+        # EXE-226 : l'offre sort au motif, sa ligne n'existe plus.
+        expect(_ligne(page, P1)).to_be_visible()
+        expect(_ligne(page, P3)).to_have_count(0)
 
     def test_critere_14_plus_de_6_mois(self, page, front_url, base):
         _parcours(

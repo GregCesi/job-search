@@ -323,7 +323,11 @@ class TestFinsEditx:
             6167, _editx(type_="email", action="c.brabant@connect-people.eu")
         )
         p = _lire_temoin(client, monkeypatch, pages)
-        assert p["fin"] == {"forme": "mail", "adresse": "c.brabant@connect-people.eu"}
+        # EXE-226 : sur EDITx on postule par le formulaire de l'annonce, jamais par mail.
+        assert p["fin"] == {
+            "forme": "formulaire",
+            "adresse": "https://editx.eu/fr/job/6167/poste",
+        }
 
     def test_critere_11_cle_editx_mail(self, client, monkeypatch):
         pages = _pages_editx(

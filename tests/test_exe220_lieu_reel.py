@@ -394,9 +394,11 @@ def test_critere_36_sans_lien(client):
 
 
 def test_critere_37_page_d_accueil(client):
+    # EXE-226 : l'offre sort au motif, sa ligne n'existe plus.
     oid = _offre()
     _parcours(oid, fin_forme="accueil", fin_adresse="https://employeur.test/")
-    assert "page d'accueil de l'employeur" in _ligne(client, oid)["marques"]
+    _dehors(client, oid)
+    assert _motif(client, oid) == "pas de lien direct pour postuler"
 
 
 def test_critere_38_plus_de_6_mois(client):
