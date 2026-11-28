@@ -168,6 +168,16 @@ def run_expiration_check(
     `avancement`, la vérification lui dit l'offre lue et son résultat."""
     suivi = avancement if avancement is not None else Avancement()
     lecteur = ouvrir_lecteur()
+    try:
+        _verifier_lot(conn, offer_ids, suivi, lecteur)
+    finally:
+        if lecteur is not None:
+            lecteur.fermer()
+
+
+def _verifier_lot(
+    conn: sqlite3.Connection, offer_ids, suivi: Avancement, lecteur
+) -> None:
     rows = _offres(conn, offer_ids)
     traitees = [] if offer_ids is None else _traitees_jamais_lues(conn, offer_ids)
     noms = {r["offer_id"]: r for r in _offres(conn, traitees)}

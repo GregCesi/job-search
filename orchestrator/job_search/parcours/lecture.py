@@ -5,8 +5,10 @@ toute autre source, l'adresse de l'offre. Un lien vers une annonce EDITx se
 poursuit par l'API d'EDITx. Toute autre adresse se demande par GET, redirections
 suivies ; chaque adresse traversée fait un maillon, 8 au plus.
 
-Aucun appel de modèle, aucun navigateur : seulement des lectures de pages, par le
-seul point d'appel réseau (`reseau.lire`). Ce qui n'est pas lu reste vide.
+Aucun appel de modèle : seulement des lectures de pages, par le seul point d'appel
+réseau (`reseau`). Une page suivie après la source que le site refuse au programme
+se relit au navigateur (`essais`, EXE-227) ; EURES, l'API d'EDITx et la page
+d'annonce d'Actiris ne se lisent qu'au programme. Ce qui n'est pas lu reste vide.
 
 La lecture dit aussi si l'offre est encore ouverte (EXE-218) : ce que la source a
 répondu et la page de fin sont jugés par `ouverture`.
@@ -23,8 +25,8 @@ from datetime import datetime
 
 import requests
 
+from orchestrator.job_search.parcours import essais, reseau
 from orchestrator.job_search.parcours import ouverture as ouv
-from orchestrator.job_search.parcours import reseau
 from orchestrator.job_search.parcours.adresses import (
     Suivi,
     est_accueil,
@@ -86,14 +88,22 @@ class Parcours:
 
 class Lecteur:
     """Une vérification : la politesse (une demi-seconde entre deux requêtes vers
-    le même site), la liste des paramètres de suivi et les phrases de fermeture."""
+    le même site), la liste des paramètres de suivi, les phrases de fermeture, les
+    listes de sites du navigateur et ses navigateurs (EXE-227), à fermer à la fin."""
 
-    def __init__(self, suivi: Suivi, phrases: tuple[str, ...] = ()) -> None:
+    def __init__(
+        self,
+        suivi: Suivi,
+        phrases: tuple[str, ...] = (),
+        listes: essais.Listes | None = None,
+    ) -> None:
         self.suivi = suivi
         self.phrases = phrases
+        self.listes = listes if listes is not None else essais.Listes()
+        self.navigateurs = essais.Navigateurs()
         self._derniere: dict[str, float] = {}
 
-    def demander(self, adresse: str) -> reseau.Reponse:
+    def _poli(self, adresse: str, lecture):
         cle = site(adresse)
         derniere = self._derniere.get(cle)
         if derniere is not None:
@@ -101,9 +111,33 @@ class Lecteur:
             if reste > 0:
                 reseau.attendre(reste)
         try:
-            return reseau.lire(adresse)
+            return lecture()
         finally:
             self._derniere[cle] = time.monotonic()
+
+    def demander(self, adresse: str) -> reseau.Reponse:
+        return self._poli(adresse, lambda: reseau.lire(adresse))
+
+    def demander_page(self, adresse: str) -> essais.Essai:
+        """Les essais d'une page suivie après la source : le programme, puis les
+        navigateurs tant que le site refuse. Rend le dernier essai fait."""
+        try:
+            essai = essais.Essai(self.demander(adresse))
+        except requests.exceptions.RequestException:
+            essai = essais.Essai(None)
+        if not essai.refus:
+            return essai
+        for moyen in essais.moyens(site(adresse), self.listes):
+            lu = self._poli(adresse, lambda m=moyen: self.navigateurs.lire(m, adresse))
+            if lu is None:
+                continue
+            essai = lu
+            if not essai.refus:
+                break
+        return essai
+
+    def fermer(self) -> None:
+        self.navigateurs.fermer()
 
 
 def _json(texte: str) -> object:
@@ -235,31 +269,33 @@ class Course:
             return self._fin(INCONNUE)
         return self._suivre(lien)
 
-    def _get(self, adresse: str, nom_site: str | None = None) -> reseau.Reponse | None:
+    def _get(
+        self, adresse: str, nom_site: str | None = None, page: bool = False
+    ) -> reseau.Reponse | None:
         """Une requête ; ses maillons, ou un maillon « injoignable ». Une API (EURES,
-        EDITx) fait un seul maillon, à l'adresse demandée, sous le nom du site."""
-        try:
-            rep = self.lecteur.demander(adresse)
-        except requests.exceptions.RequestException:
-            self.panne = True
-            self.maillons.append(
-                {
-                    "site": nom_site or site(adresse),
-                    "adresse": adresse,
-                    "reponse": INJOIGNABLE,
-                }
-            )
-            return None
-        if nom_site is not None:
-            code = rep.chaine[-1][1]
-            self.maillons.append(
-                {"site": nom_site, "adresse": adresse, "reponse": code}
-            )
+        EDITx) fait un seul maillon, à l'adresse demandée, sous le nom du site. Une
+        page suivie (`page`) passe par les essais ; ses maillons sont ceux du
+        dernier essai, avec le moyen quand un navigateur l'a fait (EXE-227)."""
+        if page:
+            essai = self.lecteur.demander_page(adresse)
         else:
-            for url, code in rep.chaine:
-                self.maillons.append(
-                    {"site": site(url), "adresse": url, "reponse": code}
-                )
+            try:
+                essai = essais.Essai(self.lecteur.demander(adresse))
+            except requests.exceptions.RequestException:
+                essai = essais.Essai(None)
+        rep = essai.reponse
+        if rep is None:
+            self.panne = True
+            maillons = [(nom_site or site(adresse), adresse, INJOIGNABLE)]
+        elif nom_site is not None:
+            maillons = [(nom_site, adresse, rep.chaine[-1][1])]
+        else:
+            maillons = [(site(url), url, code) for url, code in rep.chaine]
+        for nom, url, reponse in maillons:
+            maillon = {"site": nom, "adresse": url, "reponse": reponse}
+            if essai.moyen is not None:
+                maillon["moyen"] = essai.moyen
+            self.maillons.append(maillon)
         return rep
 
     def _suivre(self, lien: str) -> Parcours:
@@ -272,7 +308,7 @@ class Course:
             return self._editx(lien, annonce.group(1))
         if not lien.lower().startswith(("http://", "https://")):
             return self._fin(INCONNUE)
-        rep = self._get(lien)
+        rep = self._get(lien, page=True)
         if rep is None or len(self.maillons) > MAX_MAILLONS:
             return self._fin(INCONNUE)
         arrivee, code = rep.chaine[-1]

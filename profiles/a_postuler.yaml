@@ -305,3 +305,12 @@ parcours:
     - has been filled
     - n'existe pas ou plus
     - offer not found
+  # Sites dont une page refusée au programme et au navigateur sans fenêtre se
+  # relit avec une fenêtre visible (EXE-227, H3). Une page en est quand son hôte
+  # est ce nom ou finit par un point suivi de ce nom.
+  fenetre_visible:
+    - jobat.be
+    - smartrecruiters.com
+  # Sites dont une page ne se relit jamais au navigateur : vérifiés à la main.
+  a_la_main:
+    - indeed.com

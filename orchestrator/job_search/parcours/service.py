@@ -21,6 +21,7 @@ import yaml
 import orchestrator.job_search.paths as paths
 from orchestrator.job_search.parcours import stockage
 from orchestrator.job_search.parcours.adresses import charger_suivi
+from orchestrator.job_search.parcours.essais import charger_listes
 from orchestrator.job_search.parcours.lecture import (
     INCONNUE,
     Course,
@@ -79,14 +80,16 @@ def _lire_une(conn: sqlite3.Connection, offer_id: int, lecteur: Lecteur) -> str 
 
 
 def ouvrir_lecteur() -> Lecteur | None:
-    """Le lecteur d'une vérification, ou None si le fichier des règles est illisible."""
+    """Le lecteur d'une vérification, ou None si le fichier des règles est illisible.
+    Celui qui l'ouvre le ferme (`Lecteur.fermer`) : ses navigateurs avec lui."""
     try:
         suivi = charger_suivi(paths.A_POSTULER_PATH)
         phrases = charger_phrases(paths.A_POSTULER_PATH)
+        listes = charger_listes(paths.A_POSTULER_PATH)
     except (OSError, yaml.YAMLError) as exc:
         print(f"[parcours] paramètres du parcours illisibles : {exc}")
         return None
-    return Lecteur(suivi, phrases)
+    return Lecteur(suivi, phrases, listes)
 
 
 def verifier_parcours(

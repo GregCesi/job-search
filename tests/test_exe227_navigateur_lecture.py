@@ -375,9 +375,7 @@ class TestFenetreVisible:
         assert navs.lancements == [False]
         assert p.get("ouverture") == "non vérifiable"
 
-    def test_critere_14_trois_refus_dernier_refus_au_maillon(
-        self, client, monkeypatch
-    ):
+    def test_critere_14_trois_refus_dernier_refus_au_maillon(self, client, monkeypatch):
         navs = Navigateurs(
             sans={JOBAT: _rep(JOBAT, "Access denied", 403)},
             visible={JOBAT: _rep(JOBAT, "Unauthorized", 401)},
@@ -388,9 +386,7 @@ class TestFenetreVisible:
         assert m["reponse"] == 401
         assert m.get("moyen") == "navigateur visible"
 
-    def test_critere_15_jobat_retire_de_la_liste(
-        self, client, monkeypatch, tmp_path
-    ):
+    def test_critere_15_jobat_retire_de_la_liste(self, client, monkeypatch, tmp_path):
         regles = yaml.safe_load(
             (REPO / "profiles" / "a_postuler.yaml").read_text(encoding="utf-8")
         )
