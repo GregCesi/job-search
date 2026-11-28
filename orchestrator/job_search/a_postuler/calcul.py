@@ -279,6 +279,18 @@ def _juger_lieu(
     return lieu
 
 
+def _motif_verification(
+    parcours: ParcoursFile | None, expiree: bool, remise: bool
+) -> str | None:
+    """Ce que la vérification a vu : un lien vers une page d'accueil (EXE-226),
+    puis l'expiration. Une offre remise à la main n'est sortie par aucun des deux."""
+    if remise:
+        return None
+    if parcours is not None and parcours.fin_forme == ACCUEIL:
+        return PAS_DE_LIEN
+    return EXPIREE if expiree else None
+
+
 def evaluer(
     offre: OffreLue,
     etat: str,
@@ -302,10 +314,9 @@ def evaluer(
         return FREELANCE
     if premier_mot(regles.titre_stage, offre.titre):
         return STAGE
-    if parcours is not None and parcours.fin_forme == ACCUEIL and not remise:
-        return PAS_DE_LIEN
-    if expiree and not remise:
-        return EXPIREE
+    motif = _motif_verification(parcours, expiree, remise)
+    if motif:
+        return motif
     if (offre.langue_annonce or "").casefold() == "nl":
         return ANNONCE_NL
     motif, marques_nl = motif_neerlandais(faits, offre.description, regles)
