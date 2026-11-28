@@ -36,6 +36,8 @@
           <p v-if="lot" class="text-gray-500">À vérifier : {{ lot }}</p>
         </div>
 
+        <VerificationALaMain />
+
         <h3 class="px-4 pt-1 text-xs font-semibold uppercase tracking-wide text-gray-500">
           Déjà vérifiées
         </h3>

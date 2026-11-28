@@ -251,6 +251,12 @@ def init_db(conn: sqlite3.Connection) -> None:
             offer_id   INTEGER PRIMARY KEY REFERENCES offers(id),
             remise_le  TEXT NOT NULL  -- offre remise à la main dans sa file (EXE-223)
         );
+
+        CREATE TABLE IF NOT EXISTS verdicts_a_la_main (
+            offer_id  INTEGER PRIMARY KEY REFERENCES offers(id),
+            verdict   TEXT NOT NULL,  -- ouverte|fermée, dit à la main (EXE-228)
+            pose_le   TEXT NOT NULL
+        );
     """)
     migrate_offers_schema(conn)
     migrate_legacy_extraction_failures(conn)

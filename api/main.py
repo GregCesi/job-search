@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from orchestrator.job_search.storage.db import init_db
 
+from .a_la_main import router as a_la_main_router
 from .a_postuler import router as a_postuler_router
 from .ajouts import router as ajouts_router
 from .avancement import router as avancement_router
@@ -76,6 +77,7 @@ app.include_router(avancement_router)
 app.include_router(a_postuler_router)
 app.include_router(sorties_router)
 app.include_router(verification_router)
+app.include_router(a_la_main_router)
 
 
 @app.get("/health")

@@ -4,13 +4,17 @@ Lecture seule : rang, famille, file et motif ne s'écrivent jamais en base. L'é
 d'une offre ne se lit pas ici, mais par le module d'états (suivi/storage.py).
 """
 
+import dataclasses
 import json
 import sqlite3
 
 from orchestrator.job_search.a_postuler.calcul import OffreLue
 from orchestrator.job_search.a_postuler.lieu import ParcoursFile
 from orchestrator.job_search.a_postuler.sorties import Entrees, Verification
+from orchestrator.job_search.parcours.a_la_main import Verdict, fermeture_constatee
 from orchestrator.job_search.parcours.lecture import INCONNUE, Depart, depart_possible
+from orchestrator.job_search.parcours.ouverture import FERMEE, OUVERTE
+from orchestrator.job_search.storage.a_la_main import en_vigueur_maintenant
 from orchestrator.job_search.storage.remises import remises
 from orchestrator.job_search.suivi import storage as suivi_storage
 
@@ -85,29 +89,51 @@ def parcours_des_offres(conn: sqlite3.Connection) -> dict[int, ParcoursFile]:
     }
 
 
+def _selon_mes_verdicts(
+    parcours: dict[int, ParcoursFile], verdicts: dict[int, Verdict]
+) -> dict[int, ParcoursFile]:
+    """Le parcours de chaque offre, avec l'ouverture et la date de mon verdict en
+    vigueur quand j'en ai dit un (EXE-228)."""
+    return {
+        oid: (
+            dataclasses.replace(
+                p, ouverture=verdicts[oid].verdict, verifiee_le=verdicts[oid].pose_le
+            )
+            if oid in verdicts
+            else p
+        )
+        for oid, p in parcours.items()
+    }
+
+
 def entrees(conn: sqlite3.Connection) -> Entrees:
     """Tout ce que les files lisent en base, remises à la main comprises (EXE-223).
-    L'état de chaque offre vient du module d'états."""
+    L'état de chaque offre vient du module d'états. Mes verdicts à la main en
+    vigueur passent avant la lecture de la machine (EXE-228)."""
+    verdicts = en_vigueur_maintenant(conn)
+    fermees = {oid for oid, v in verdicts.items() if v.verdict == FERMEE}
+    ouvertes = {oid for oid, v in verdicts.items() if v.verdict == OUVERTE}
     return Entrees(
         offres=lire_offres(conn),
         etats=suivi_storage.etat_map(conn),
-        expirees=offres_expirees(conn),
+        expirees=(offres_expirees(conn) | fermees) - ouvertes,
         cles=cles_comparaison(conn),
-        parcours=parcours_des_offres(conn),
+        parcours=_selon_mes_verdicts(parcours_des_offres(conn), verdicts),
         remises=remises(conn),
     )
 
 
 def verifications(conn: sqlite3.Connection) -> dict[int, Verification]:
     """Ce que la vérification a gardé de chaque offre vérifiée : le signe de
-    fermeture et les dates du parcours, la date du verdict d'expiration (EXE-223)."""
+    fermeture et les dates du parcours, la date du verdict d'expiration (EXE-223).
+    Mon « fermée » en vigueur donne son signe et sa date (EXE-228)."""
     rows = conn.execute(
         "SELECT o.id, p.fermeture_json, p.lu_le, p.verifiee_le, e.last_checked_at "
         "FROM offers o LEFT JOIN parcours p ON p.offer_id = o.id "
         "LEFT JOIN expirations e ON e.offer_id = o.id "
         "WHERE p.offer_id IS NOT NULL OR e.offer_id IS NOT NULL"
     ).fetchall()
-    return {
+    rendues = {
         r[0]: Verification(
             fermeture=json.loads(r[1]) if r[1] else None,
             lu_le=r[2],
@@ -116,3 +142,9 @@ def verifications(conn: sqlite3.Connection) -> dict[int, Verification]:
         )
         for r in rows
     }
+    for oid, v in en_vigueur_maintenant(conn).items():
+        if v.verdict == FERMEE:
+            rendues[oid] = Verification(
+                fermeture=fermeture_constatee(), verifiee_le=v.pose_le
+            )
+    return rendues

@@ -621,6 +621,7 @@ export const useOffersStore = defineStore('offers', () => {
     retirerRevue,
     appliquerGeste,
     checkExpirations,
+    rafraichir,
     setView,
   }
 })

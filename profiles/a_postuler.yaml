@@ -314,3 +314,6 @@ parcours:
   # Sites dont une page ne se relit jamais au navigateur : vérifiés à la main.
   a_la_main:
     - indeed.com
+  # Jours pendant lesquels mon « ouverte », dit à la main sur une offre que la
+  # machine n'a pas pu lire, tient lieu de lecture (EXE-228, H3).
+  verdict_a_la_main_jours: 7

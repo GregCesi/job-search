@@ -2,9 +2,12 @@
 // le rend. L'écran ne calcule rien : il garde ce que l'API rend, le relit au plus
 // une fois par seconde tant que la vérification est en cours, et ouvre ou ferme
 // la fenêtre « Vérification des offres » sur mon clic.
+// Les offres à vérifier à la main (EXE-228) : leur liste et leur nombre viennent
+// de GET /verification/a-la-main ; mon verdict part à l'API, puis tout se relit.
 
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
+import { useOffersStore } from '~/stores/offers'
 
 export type EtatVerification = 'aucune' | 'en cours' | 'terminée' | 'interrompue'
 
@@ -37,6 +40,21 @@ export interface AvancementVerification {
   erreur: string | null
 }
 
+export interface OffreALaMain {
+  id: number
+  titre: string
+  entreprise: string
+  endroit: string
+  adresse: string
+}
+
+export interface ALaMain {
+  nombre: number
+  offres: OffreALaMain[]
+}
+
+export type VerdictALaMain = 'ouverte' | 'fermée'
+
 // Jamais plus d'une demande d'avancement par seconde.
 const INTERVALLE_MS = 1000
 
@@ -44,6 +62,7 @@ export const useVerificationStore = defineStore('verification', () => {
   const config = useRuntimeConfig()
 
   const avancement = ref<AvancementVerification | null>(null)
+  const aLaMain = ref<ALaMain | null>(null)
   const fenetreOuverte = ref(false)
   // Une demande de vérification partie de cet écran attend sa réponse.
   const demandee = ref(false)
@@ -77,6 +96,19 @@ export const useVerificationStore = defineStore('verification', () => {
     planifier()
   }
 
+  async function chargerALaMain() {
+    aLaMain.value = await $fetch<ALaMain>(`${config.public.apiBase}/verification/a-la-main`)
+  }
+
+  // Mon verdict, puis la liste et la vue affichée relues depuis l'API.
+  async function trancher(id: number, verdict: VerdictALaMain) {
+    await $fetch(`${config.public.apiBase}/offers/${id}/verification-a-la-main`, {
+      method: 'POST',
+      body: { verdict },
+    })
+    await Promise.all([chargerALaMain(), useOffersStore().rafraichir()])
+  }
+
   function ouvrir() {
     fenetreOuverte.value = true
   }
@@ -85,5 +117,17 @@ export const useVerificationStore = defineStore('verification', () => {
     fenetreOuverte.value = false
   }
 
-  return { avancement, fenetreOuverte, enCours, visible, charger, suivre, ouvrir, fermer }
+  return {
+    avancement,
+    aLaMain,
+    fenetreOuverte,
+    enCours,
+    visible,
+    charger,
+    chargerALaMain,
+    trancher,
+    suivre,
+    ouvrir,
+    fermer,
+  }
 })
