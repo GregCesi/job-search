@@ -88,3 +88,18 @@ def _parcours_sans_reseau(monkeypatch):
         raise RuntimeError(f"réseau interdit en test : {adresse}")
 
     monkeypatch.setattr(parcours_reseau, "lire", _refus)
+
+
+@pytest.fixture(autouse=True)
+def _parcours_sans_navigateur(monkeypatch):
+    """EXE-227, critère 20 : le navigateur du parcours est impossible à lancer
+    pour CHAQUE test qui ne l'a pas remplacé. Une page refusée y reste « non
+    vérifiable », comme avant EXE-227. Rend la liste des lancements refusés."""
+    refuses: list[bool] = []
+
+    def _impossible(visible: bool):
+        refuses.append(visible)
+        raise RuntimeError("navigateur interdit en test")
+
+    monkeypatch.setattr(parcours_reseau, "lancer", _impossible, raising=False)
+    return refuses
