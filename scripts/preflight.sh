@@ -43,6 +43,15 @@ fi
 
 "$VENV/bin/ruff" --version
 
+# Navigateur de Playwright. Chaque version de Playwright exige son build de
+# Chromium, cherché dans le cache de la machine ; pip installe le paquet, pas le
+# navigateur. Avec `playwright>=1.47`, le venv neuf du jet 53 a pris une version
+# dont le Chromium manquait : 20 échecs et 21 erreurs, 0 fiche sur 4. La version
+# est fixée dans requirements.txt, et cette étape pose le Chromium qui va avec ;
+# elle ne télécharge rien quand il est déjà là. TCK-384, 28 novembre 2026.
+echo "PRÉ-VOL: Chromium de Playwright"
+"$VENV/bin/python" -m playwright install chromium
+
 # Dépendances du front. Les tests du navigateur (EXE-202) démarrent le front et
 # échouent si web/node_modules manque ; un worktree neuf ne l'a pas. Sans cette
 # étape, le pré-vol du jet 49 (EXE-203) a été rouge sur 12 erreurs. TCK-301,
