@@ -22,17 +22,34 @@ from orchestrator.job_search.storage import a_postuler as stockage
 from orchestrator.job_search.suivi import storage as suivi_storage
 
 
+def perimetre(
+    conn: sqlite3.Connection, classement: calcul.Classement
+) -> tuple[list[int], dict]:
+    """Le périmètre de « vérifier tout » (H3) : les lignes des deux files, toutes
+    familles et tous groupes, leurs jumelles, puis les candidatures en cours ; et
+    le compte de chaque origine, une offre comptée à sa première place (EXE-225)."""
+    origines: dict[int, str] = {}
+    for file, lignes in (
+        ("a_postuler", classement.principale),
+        ("a_etudier", classement.a_etudier),
+    ):
+        for li in lignes:
+            origines.setdefault(li.id, file)
+            for j in li.jumelles:
+                origines.setdefault(j["id"], "jumelles")
+    for oid in suivi_storage.offer_ids_en_cours(conn):
+        origines.setdefault(oid, "candidatures")
+    composition = {
+        nom: sum(1 for o in origines.values() if o == nom)
+        for nom in ("a_postuler", "a_etudier", "jumelles", "candidatures")
+    }
+    return list(origines), composition
+
+
 def ids_a_verifier(
     conn: sqlite3.Connection, classement: calcul.Classement
 ) -> list[int]:
-    """Le périmètre de « vérifier tout » (H3) : les lignes des deux files, toutes
-    familles et tous groupes, leurs jumelles, puis les candidatures en cours."""
-    ids: list[int] = []
-    for li in classement.principale + classement.a_etudier:
-        ids.append(li.id)
-        ids.extend(j["id"] for j in li.jumelles)
-    ids.extend(suivi_storage.offer_ids_en_cours(conn))
-    return list(dict.fromkeys(ids))
+    return perimetre(conn, classement)[0]
 
 
 def verifier_en_fin_de_run(

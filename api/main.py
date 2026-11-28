@@ -25,6 +25,7 @@ from .pieces import router as pieces_router
 from .reference import router as reference_router
 from .sorties import router as sorties_router
 from .traces import router as traces_router
+from .verification import router as verification_router
 
 
 def _migrate_db() -> None:
@@ -74,6 +75,7 @@ app.include_router(reference_router)
 app.include_router(avancement_router)
 app.include_router(a_postuler_router)
 app.include_router(sorties_router)
+app.include_router(verification_router)
 
 
 @app.get("/health")

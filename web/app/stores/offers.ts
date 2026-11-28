@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { useAPostulerStore } from '~/stores/aPostuler'
+import { useVerificationStore } from '~/stores/verification'
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
@@ -567,8 +568,11 @@ export const useOffersStore = defineStore('offers', () => {
   }
 
   // `'tout'` : le corps {"tout": true}, le périmètre de la fin du run (EXE-224).
+  // Son avancement se suit pendant la demande (EXE-225).
   async function checkExpirations(offerIds?: number[] | 'tout') {
+    const verification = useVerificationStore()
     checkingExpirations.value = true
+    verification.suivre(true)
     try {
       const body = offerIds === 'tout'
         ? { tout: true }
@@ -577,6 +581,7 @@ export const useOffersStore = defineStore('offers', () => {
       await rafraichir()
     } finally {
       checkingExpirations.value = false
+      verification.suivre(false)
     }
   }
 

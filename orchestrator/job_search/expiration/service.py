@@ -26,8 +26,9 @@ from datetime import datetime, timezone
 
 import requests
 
+from orchestrator.job_search.expiration.avancement import Avancement
 from orchestrator.job_search.parcours import stockage as parcours_stockage
-from orchestrator.job_search.parcours.ouverture import FERMEE, OUVERTE
+from orchestrator.job_search.parcours.ouverture import FERMEE, NON_VERIFIABLE, OUVERTE
 from orchestrator.job_search.parcours.service import ouvrir_lecteur, verifier_parcours
 from orchestrator.job_search.suivi import etats
 from orchestrator.job_search.suivi import storage as suivi_storage
@@ -83,7 +84,8 @@ def _offres(conn: sqlite3.Connection, offer_ids: list[int] | None) -> list:
     placeholders = ",".join("?" for _ in ids)
     return conn.execute(
         f"""
-        SELECT o.id AS offer_id, o.url AS offer_url, e.employer_url, e.expired
+        SELECT o.id AS offer_id, o.url AS offer_url, o.title, o.company,
+               e.employer_url, e.expired
         FROM offers o
         LEFT JOIN expirations e ON e.offer_id = o.id
         WHERE o.id IN ({placeholders})
@@ -107,8 +109,50 @@ def _codes(checks: list[tuple[str, int | None, str]]) -> list[int]:
     return [code for _, code, _ in checks if code is not None]
 
 
+def _offre(row) -> dict:
+    """L'offre telle que l'avancement la rend (EXE-225)."""
+    return {"id": row["offer_id"], "titre": row["title"], "entreprise": row["company"]}
+
+
+def _resultat(ouverture: str | None) -> str:
+    """Le résultat d'une offre dans l'avancement (EXE-225, H3)."""
+    return ouverture if ouverture in (FERMEE, OUVERTE) else NON_VERIFIABLE
+
+
+def _verifier_une(conn: sqlite3.Connection, row, lecteur) -> str:
+    """Vérifie une offre, enregistre son état recalculé et rend son résultat."""
+    offre = [(u, *check_url(u)) for u in (row["offer_url"],) if u]
+    employeur = [(u, *check_url(u)) for u in (row["employer_url"],) if u]
+    ouverture = verifier_parcours(conn, row["offer_id"], lecteur)
+    previous_expired = bool(row["expired"]) if row["expired"] is not None else False
+    expired = decider(ouverture, _codes(offre), _codes(employeur), previous_expired)
+    now = datetime.now(timezone.utc).isoformat()
+    checks_json = json.dumps(
+        [
+            {"url": u, "status_code": code, "checked_at": checked_at}
+            for u, code, checked_at in offre + employeur
+        ],
+        ensure_ascii=False,
+    )
+    conn.execute(
+        """
+        INSERT INTO expirations (offer_id, employer_url, expired, last_checked_at, checks_json)
+        VALUES (?, NULL, ?, ?, ?)
+        ON CONFLICT(offer_id) DO UPDATE SET
+            expired         = excluded.expired,
+            last_checked_at = excluded.last_checked_at,
+            checks_json     = excluded.checks_json
+        """,
+        (row["offer_id"], int(expired), now, checks_json),
+    )
+    conn.commit()
+    return FERMEE if expired else _resultat(ouverture)
+
+
 def run_expiration_check(
-    conn: sqlite3.Connection, offer_ids: list[int] | None = None
+    conn: sqlite3.Connection,
+    offer_ids: list[int] | None = None,
+    avancement: Avancement | None = None,
 ) -> None:
     """Vérifie les offres concernées et persiste l'état recalculé dans
     `expirations`. Ne touche jamais `offers` ni le tri des offres.
@@ -118,34 +162,27 @@ def run_expiration_check(
     que soit leur verdict — l'appelant garantit qu'elles existent toutes.
     Le parcours de candidature de chaque offre est lu et gardé (EXE-217), et
     donne le verdict (EXE-218). Avec `offer_ids`, le parcours des offres déjà
-    traitées jamais lues est lu aussi, sans verdict (EXE-219)."""
+    traitées jamais lues est lu aussi, sans verdict (EXE-219).
+
+    Chaque offre est enregistrée dès qu'elle est lue (EXE-225, H3). Avec
+    `avancement`, la vérification lui dit l'offre lue et son résultat."""
+    suivi = avancement if avancement is not None else Avancement()
     lecteur = ouvrir_lecteur()
-    for row in _offres(conn, offer_ids):
-        offre = [(u, *check_url(u)) for u in (row["offer_url"],) if u]
-        employeur = [(u, *check_url(u)) for u in (row["employer_url"],) if u]
-        ouverture = verifier_parcours(conn, row["offer_id"], lecteur)
-        previous_expired = bool(row["expired"]) if row["expired"] is not None else False
-        expired = decider(ouverture, _codes(offre), _codes(employeur), previous_expired)
-        now = datetime.now(timezone.utc).isoformat()
-        checks_json = json.dumps(
-            [
-                {"url": u, "status_code": code, "checked_at": checked_at}
-                for u, code, checked_at in offre + employeur
-            ],
-            ensure_ascii=False,
+    rows = _offres(conn, offer_ids)
+    traitees = [] if offer_ids is None else _traitees_jamais_lues(conn, offer_ids)
+    noms = {r["offer_id"]: r for r in _offres(conn, traitees)}
+    suivi.commencer(len(rows) + len(traitees), len(traitees))
+    for row in rows:
+        suivi.lire(_offre(row))
+        suivi.faite(_offre(row), _verifier_une(conn, row, lecteur))
+    for oid in traitees:
+        offre = (
+            _offre(noms[oid])
+            if oid in noms
+            else _offre({"offer_id": oid, "title": None, "company": None})
         )
-        conn.execute(
-            """
-            INSERT INTO expirations (offer_id, employer_url, expired, last_checked_at, checks_json)
-            VALUES (?, NULL, ?, ?, ?)
-            ON CONFLICT(offer_id) DO UPDATE SET
-                expired         = excluded.expired,
-                last_checked_at = excluded.last_checked_at,
-                checks_json     = excluded.checks_json
-            """,
-            (row["offer_id"], int(expired), now, checks_json),
-        )
-    if offer_ids is not None:
-        for oid in _traitees_jamais_lues(conn, offer_ids):
-            verifier_parcours(conn, oid, lecteur)
+        suivi.lire(offre)
+        ouverture = verifier_parcours(conn, oid, lecteur)
+        conn.commit()
+        suivi.faite(offre, _resultat(ouverture))
     conn.commit()

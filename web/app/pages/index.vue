@@ -15,11 +15,19 @@
              les offres affichées. -->
         <button
           v-if="CANDIDATE_VIEWS.includes(store.activeView as CandidateView)"
-          :disabled="store.checkingExpirations"
+          :disabled="verificationOccupee"
           class="px-3 py-1.5 rounded-md text-sm font-medium bg-red-50 text-red-700 hover:bg-red-100 disabled:opacity-50 transition-colors"
           @click="handleCheckExpirations"
         >
-          {{ store.checkingExpirations ? 'Vérification en cours…' : 'Vérifier les offres' }}
+          {{ verificationOccupee ? 'Vérification en cours…' : 'Vérifier les offres' }}
+        </button>
+        <!-- Avancement de la vérification (EXE-225) : la fenêtre ne s'ouvre qu'au clic. -->
+        <button
+          v-if="CANDIDATE_VIEWS.includes(store.activeView as CandidateView) && verification.visible"
+          class="-ml-4 px-3 py-1.5 rounded-md text-sm font-medium text-gray-600 border border-gray-200 hover:bg-gray-50 transition-colors"
+          @click="verification.ouvrir()"
+        >
+          {{ libelleDetail }}
         </button>
 
         <!-- Offer count + export calibration (L11) -->
@@ -56,6 +64,7 @@
         :offer="store.openedOffer"
         @close="store.openedOffer = null"
       />
+      <VerificationFenetre />
     </div>
   </div>
 </template>
@@ -64,16 +73,25 @@
 import { useOffersStore } from '~/stores/offers'
 import type { OfferRow, CandidateView } from '~/stores/offers'
 import { useAPostulerStore } from '~/stores/aPostuler'
+import { useVerificationStore } from '~/stores/verification'
 
 const config = useRuntimeConfig()
 const store = useOffersStore()
 const aPostuler = useAPostulerStore()
+const verification = useVerificationStore()
 const route = useRoute()
 const CANDIDATE_VIEWS: CandidateView[] = ['a_postuler', 'suivi', 'ecartees']
 const nbAffichees = computed(() =>
   store.activeView === 'a_postuler' ? aPostuler.lignes.length : store.offers.length,
 )
+// L'état rendu par l'API dit si une vérification tourne, même lancée ailleurs.
+const verificationOccupee = computed(() => store.checkingExpirations || verification.enCours)
+const libelleDetail = computed(() => {
+  const a = verification.avancement
+  return a && a.etat === 'en cours' ? `Détail · ${a.faites} / ${a.total}` : 'Détail'
+})
 onMounted(() => {
+  verification.charger()
   // ?vue= est posé par le menu depuis une autre page ; sans lui, ou avec une
   // vue inconnue (anciens liens cibles, gaps, filet), À postuler (EXE-211).
   const vue = route.query.vue as CandidateView

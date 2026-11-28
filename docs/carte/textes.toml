@@ -74,9 +74,11 @@ fichiers = [
   "api/offers.py",
   "api/view_profile.py",
   "api/expiration.py",
+  "api/verification.py",
   "orchestrator/job_search/storage/offers.py",
   "orchestrator/job_search/expiration/service.py",
   "orchestrator/job_search/expiration/fin_de_run.py",
+  "orchestrator/job_search/expiration/avancement.py",
   "orchestrator/job_search/parcours/adresses.py",
   "orchestrator/job_search/parcours/lecture.py",
   "orchestrator/job_search/parcours/ouverture.py",
@@ -280,6 +282,7 @@ fichiers = [
 "web/app/components/PieceReadyToggle.vue" = "Affiche l'interrupteur « Prête » d'une pièce et émet un événement à chaque bascule."
 "web/app/components/SortiesPanneau.vue" = "Affiche sous la liste « À postuler » les offres que la vérification a sorties de la file affichée, avec leur raison, leur preuve et leur date, et remet une offre dans la liste au clic."
 "web/app/components/TriGestes.vue" = "Affiche les boutons de tri d'une offre, d'après les gestes rendus par l'API pour cette offre."
+"web/app/components/VerificationFenetre.vue" = "Affiche la fenêtre « Vérification des offres » : où en est la vérification, l'offre lue, le lot et les offres déjà vérifiées, tels que l'API les rend."
 "web/app/components/VerdictBadge.vue" = "Affiche le tri ou l'étape d'une offre et sa revue hors périmètre, côte à côte."
 "web/app/stores/aPostuler.ts" = "Charge la liste « À postuler » et la file « À étudier » depuis GET /a-postuler et garde ce que l'API rend."
 "web/app/stores/ajouts.ts" = "Envoie un ajout d'offre à la main sur les routes /ajouts, suit son avancement et garde ses notifications."
@@ -287,6 +290,7 @@ fichiers = [
 "web/app/stores/offers.ts" = "Charge les offres et le détail d'une offre, tient les filtres et la vue choisie, et envoie tri, gestes, revues et vérification d'expiration à l'API."
 "web/app/stores/pieceNotifications.ts" = "Interroge GET /avancement à intervalles et produit les notifications d'avancement des pièces des offres retenues."
 "web/app/stores/traces.ts" = "Charge les traces d'extraction et leurs versions, et enregistre la note portée sur une trace."
+"web/app/stores/verification.ts" = "Lit GET /verification au plus une fois par seconde pendant une vérification et ouvre ou ferme sa fenêtre au clic."
 "web/app/utils/categorie.ts" = "Donne le libellé et la couleur d'affichage d'une catégorie d'offre."
 "web/app/utils/jourDeBruxelles.ts" = "Affiche une date rendue par l'API au format JJ/MM/AAAA, au jour de Bruxelles."
 

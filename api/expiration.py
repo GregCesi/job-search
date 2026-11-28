@@ -14,18 +14,24 @@ lu, sans rien lire.
 
 Le corps {"tout": true} vérifie le périmètre de la fin du run : les lignes des
 deux files, leurs jumelles et les candidatures en cours (EXE-223).
+
+Une seule vérification à la fois : une seconde demande pendant qu'une tourne
+rend 409. Son avancement se lit par GET /verification (EXE-225).
 """
 
 from fastapi import APIRouter, HTTPException
 
-from orchestrator.job_search.expiration.fin_de_run import ids_a_verifier
+from orchestrator.job_search.expiration.avancement import VerificationEnCours
+from orchestrator.job_search.expiration.fin_de_run import perimetre
 from orchestrator.job_search.expiration.service import run_expiration_check
 from orchestrator.job_search.parcours.service import parcours_de
 from orchestrator.job_search.suivi import storage as suivi_storage
 
+from . import verification
 from .a_postuler import classement_des_files
 from .db import get_conn
 from .schemas import CheckExpirationsIn, EmployerUrlIn
+from .sorties import get_sorties
 
 router = APIRouter(prefix="/offers")
 
@@ -88,9 +94,9 @@ def check_expirations(body: CheckExpirationsIn | None = None) -> None:
                     status_code=404,
                     detail=f"Offre(s) introuvable(s) : {missing}",
                 )
-        run_expiration_check(conn, offer_ids=offer_ids)
     finally:
         conn.close()
+    _verifier_suivie(offer_ids, composition=None)
 
 
 def _verifier_tout() -> None:
@@ -98,9 +104,43 @@ def _verifier_tout() -> None:
     classement, _ = classement_des_files()
     conn = get_conn()
     try:
-        run_expiration_check(conn, offer_ids=ids_a_verifier(conn, classement))
+        ids, composition = perimetre(conn, classement)
     finally:
         conn.close()
+    _verifier_suivie(ids, composition)
+
+
+def _ids_sortis() -> set[int] | None:
+    """Les offres sorties des files ; None quand les files ne se calculent pas."""
+    try:
+        return {s["id"] for s in get_sorties()}
+    except HTTPException:
+        return None
+
+
+def _verifier_suivie(offer_ids: list[int] | None, composition: dict | None) -> None:
+    """Une vérification à la fois, suivie par l'avancement (EXE-225) : une seconde
+    demande pendant qu'une tourne rend 409."""
+    avancement = verification.AVANCEMENT
+    try:
+        avancement.reserver(composition)
+    except VerificationEnCours:
+        raise HTTPException(
+            status_code=409, detail="Une vérification est déjà en cours"
+        )
+    try:
+        avant = _ids_sortis()
+        conn = get_conn()
+        try:
+            run_expiration_check(conn, offer_ids=offer_ids, avancement=avancement)
+        finally:
+            conn.close()
+        apres = _ids_sortis()
+    except Exception as exc:
+        avancement.interrompre(str(exc))
+        raise
+    nouvelles = None if avant is None or apres is None else len(apres - avant)
+    avancement.terminer(nouvelles)
 
 
 @router.get("/{offer_id}/parcours")
