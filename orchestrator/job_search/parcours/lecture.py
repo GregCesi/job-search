@@ -178,15 +178,20 @@ class Course:
         self.lieux: dict = {}
         self.source_fermee: dict | None = None
         self.page: ouv.PageLue | None = None
+        # EDITx répond « candidature ouverte » (openToApply vrai) : EXE-226, H3.
+        self.editx_ouverte = False
 
     def lire(self) -> Parcours:
         return self._juger(self._lire())
 
     def _juger(self, p: Parcours) -> Parcours:
         """Ordre des signes (H4) : la source, puis la page de fin (code, phrase,
-        renvoi). Un mail, un formulaire ou une page non lue ne se vérifient pas."""
+        renvoi). Le formulaire d'EDITx est ouvert quand EDITx le dit (EXE-226) ;
+        un mail, un autre formulaire ou une page non lue ne se vérifient pas."""
         if self.source_fermee is not None:
             p.ouverture, p.fermeture = ouv.FERMEE, self.source_fermee
+        elif self.editx_ouverte and p.fin_forme == FORMULAIRE:
+            p.ouverture = ouv.OUVERTE
         elif self.page is None or p.fin_forme in (MAIL, FORMULAIRE):
             p.ouverture = ouv.NON_VERIFIABLE
         else:
@@ -272,9 +277,8 @@ class Course:
             return self._fin(INCONNUE)
         arrivee, code = rep.chaine[-1]
         self.page = ouv.PageLue(self._propre(lien), arrivee, code, rep.texte)
-        return self._fin(
-            ACCUEIL if est_accueil(arrivee) else PAGE, self._propre(arrivee)
-        )
+        accueil = est_accueil(lien) or est_accueil(arrivee)
+        return self._fin(ACCUEIL if accueil else PAGE, self._propre(arrivee))
 
     def _editx(self, lien: str, numero: str) -> Parcours:
         self.editx = numero
@@ -286,6 +290,7 @@ class Course:
             return self._fin(INCONNUE)
         if data.get("openToApply") is False:
             self._fermer_source(ouv.EDITX_FERMEE, site(lien), rep)
+        self.editx_ouverte = data.get("openToApply") is True
         areas = data.get("areas") if isinstance(data.get("areas"), list) else []
         self.lieux = {
             "lieu_reel": _texte(data.get("locality")),
@@ -299,9 +304,9 @@ class Course:
         }
         genre = data.get("applicationType")
         action = _texte(data.get("applicationAction"))
-        if genre == "email" and action:
-            return self._fin(MAIL, action.removeprefix("mailto:").strip())
-        if genre == "editx":
+        # Sur EDITx on postule par son formulaire, jamais par le mail qu'il
+        # rend : c'est l'adresse où EDITx transmet la candidature (EXE-226).
+        if genre in ("email", "editx"):
             return self._fin(FORMULAIRE, self._propre(lien))
         if genre == "url" and action:
             return self._suivre(action)

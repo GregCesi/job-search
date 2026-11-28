@@ -58,11 +58,12 @@ def cles_comparaison(conn: sqlite3.Connection) -> dict[int, str]:
 
 def parcours_des_offres(conn: sqlite3.Connection) -> dict[int, ParcoursFile]:
     """Ce que les files lisent du parcours de chaque offre (EXE-220) : lu ou non,
-    point de départ, lieu réel, fin, date de mise en ligne et de vérification."""
+    point de départ, lieu réel, fin, date de mise en ligne et de vérification,
+    ouverture de la dernière lecture (EXE-226)."""
     rows = conn.execute(
         "SELECT o.id, o.source, o.source_id, o.url, p.offer_id, p.lieu_reel, "
         "p.code_postal, p.provinces_json, p.fin_forme, p.fin_adresse, "
-        "p.en_ligne_depuis, p.verifiee_le "
+        "p.en_ligne_depuis, p.verifiee_le, p.ouverture "
         "FROM offers o LEFT JOIN parcours p ON p.offer_id = o.id"
     ).fetchall()
     return {
@@ -78,6 +79,7 @@ def parcours_des_offres(conn: sqlite3.Connection) -> dict[int, ParcoursFile]:
             fin_adresse=r[9],
             en_ligne_depuis=r[10],
             verifiee_le=r[11],
+            ouverture=r[12],
         )
         for r in rows
     }

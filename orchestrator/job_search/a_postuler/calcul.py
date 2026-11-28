@@ -28,6 +28,7 @@ from orchestrator.job_search.a_postuler.regles import (
     premiere_sous_chaine,
 )
 from orchestrator.job_search.matching.profile import Profile
+from orchestrator.job_search.parcours.lecture import ACCUEIL
 from orchestrator.job_search.scoring.aliases import AliasTable
 from orchestrator.job_search.scoring.attainability import compute_attainability
 from orchestrator.job_search.sources.base import ExtractedFacts, RoleLevel
@@ -61,6 +62,8 @@ PAS_DE_FAITS = "pas de faits"
 # LIEU, le motif de lieu, vit avec sa règle (a_postuler/lieu.py).
 FREELANCE = "freelance"
 STAGE = "stage ou alternance"
+# Le lien de candidature mène à une page d'accueil (EXE-226, H2).
+PAS_DE_LIEN = "pas de lien direct pour postuler"
 EXPIREE = "annonce expirée"
 ANNONCE_NL = "annonce en néerlandais"
 NL_EXIGE = "néerlandais exigé"
@@ -286,7 +289,8 @@ def evaluer(
 ) -> _Candidate | str:
     """La candidate d'une offre qui passe les refus, ou son motif (H5). Le lieu
     se juge sur le lieu réel du parcours quand il en donne un (EXE-220). Une offre
-    remise à la main n'est plus tenue pour expirée (EXE-223)."""
+    remise à la main n'est plus tenue pour expirée (EXE-223) ni sans lien direct
+    (EXE-226)."""
     faits = lire_faits(offre.faits_json)
     motif = _motif_avant_faits(offre, etat, faits)
     if motif or faits is None:
@@ -298,6 +302,8 @@ def evaluer(
         return FREELANCE
     if premier_mot(regles.titre_stage, offre.titre):
         return STAGE
+    if parcours is not None and parcours.fin_forme == ACCUEIL and not remise:
+        return PAS_DE_LIEN
     if expiree and not remise:
         return EXPIREE
     if (offre.langue_annonce or "").casefold() == "nl":
@@ -512,8 +518,9 @@ def classer(
     (EXE-219). Une offre à trier dont la clé est celle d'une offre déjà traitée
     sort au motif « déjà traitée », avant toute autre règle. `parcours` : ce que
     dit le parcours de chaque offre, pour son lieu réel et ses marques (EXE-220).
-    `remises` : les offres remises à la main, que l'expiration, le lieu réel, le
-    doublon et la clé d'une offre déjà traitée ne sortent plus (EXE-223, H3)."""
+    `remises` : les offres remises à la main, que l'expiration, le lien vers une
+    page d'accueil, le lieu réel, le doublon et la clé d'une offre déjà traitée ne
+    sortent plus (EXE-223, H3 ; EXE-226)."""
     maintenant = maintenant or datetime.now(timezone.utc)
     parcours = parcours or {}
     remises = remises or set()

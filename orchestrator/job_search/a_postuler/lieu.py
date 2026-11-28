@@ -18,13 +18,13 @@ from orchestrator.job_search.a_postuler.regles import (
     premiere_sous_chaine,
     sans_accents,
 )
-from orchestrator.job_search.parcours.lecture import ACCUEIL
+from orchestrator.job_search.parcours.ouverture import NON_VERIFIABLE
 
 LIEU = "lieu"
 
 MARQUE_LIEU = "lieu non précisé"
 MARQUE_SANS_LIEN = "sans lien"
-MARQUE_ACCUEIL = "page d'accueil de l'employeur"
+MARQUE_NON_VERIFIABLE = "non vérifiable"
 MARQUE_ANCIENNE = "en ligne depuis plus de 6 mois"
 MARQUE_JAMAIS_VERIFIEE = "jamais vérifiée"
 
@@ -46,6 +46,7 @@ class ParcoursFile:
     fin_adresse: str | None = None
     en_ligne_depuis: str | None = None
     verifiee_le: str | None = None
+    ouverture: str | None = None
 
 
 @dataclass(frozen=True)
@@ -132,15 +133,15 @@ def _jours_en_ligne(en_ligne_depuis: str | None, aujourdhui: date) -> int | None
 def marques_parcours(
     p: ParcoursFile | None, regles: Regles, maintenant: datetime
 ) -> list[str]:
-    """Ce que la ligne dit de regarder soi-même : sans lien, page d'accueil,
-    annonce ancienne, jamais vérifiée."""
+    """Ce que la ligne dit de regarder soi-même : sans lien, jamais vérifiée,
+    non vérifiable à la dernière lecture (EXE-226), annonce ancienne."""
     if p is None:
         return []
     if not p.lu:
         return [MARQUE_JAMAIS_VERIFIEE if p.adresse else MARQUE_SANS_LIEN]
     marques = []
-    if p.fin_forme == ACCUEIL:
-        marques.append(MARQUE_ACCUEIL)
+    if p.ouverture == NON_VERIFIABLE:
+        marques.append(MARQUE_NON_VERIFIABLE)
     jours = _jours_en_ligne(p.en_ligne_depuis, maintenant.date())
     if (
         jours is not None
