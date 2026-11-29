@@ -18,7 +18,12 @@ from pathlib import Path
 
 import yaml
 
-from orchestrator.job_search.parcours.adresses import est_accueil, site
+from orchestrator.job_search.parcours.adresses import (
+    Suivi,
+    est_accueil,
+    plus_haute,
+    site,
+)
 
 OUVERTE = "ouverte"
 FERMEE = "fermée"
@@ -90,13 +95,19 @@ def numero(adresse: str) -> str | None:
 
 def renvoi(demandee: str, arrivee: str) -> bool:
     """Le numéro de l'offre a disparu de l'adresse d'arrivée. Une adresse sans
-    numéro n'est jamais fermée par ce signe."""
+    numéro n'est fermée par ce signe que renvoyée vers une page plus haute de
+    son site (EXE-234)."""
     num = numero(demandee)
-    return num is not None and num not in arrivee
+    if num is None:
+        return plus_haute(demandee, arrivee)
+    return num not in arrivee
 
 
-def juger_page(page: PageLue, phrases: tuple[str, ...]) -> tuple[str, dict | None]:
-    """L'ouverture lue sur la page de fin, et le signe de fermeture s'il y en a un."""
+def juger_page(
+    page: PageLue, phrases: tuple[str, ...], suivi: Suivi | None = None
+) -> tuple[str, dict | None]:
+    """L'ouverture lue sur la page de fin, et le signe de fermeture s'il y en a un.
+    Une page d'accueil peut porter des paramètres de suivi (`suivi`, EXE-234)."""
     if est_accueil(page.demandee):
         return NON_VERIFIABLE, None
     nom_site = site(page.arrivee)
@@ -109,6 +120,6 @@ def juger_page(page: PageLue, phrases: tuple[str, ...]) -> tuple[str, dict | Non
         return FERMEE, fermeture(PHRASE, nom_site, page.code, phrase)
     if renvoi(page.demandee, page.arrivee):
         return FERMEE, fermeture(RENVOI, site(page.demandee), page.code)
-    if est_accueil(page.arrivee):
+    if est_accueil(page.arrivee, suivi):
         return NON_VERIFIABLE, None
     return OUVERTE, None

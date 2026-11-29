@@ -15,6 +15,10 @@ répondu et la page de fin sont jugés par `ouverture`. Un lien qui porte un
 paramètre de suivi et renvoie vers une page sans le numéro de l'offre se relit
 une fois sans ses paramètres, et c'est cette relecture qui est jugée (EXE-231).
 
+Une page d'annonce ictjob se poursuit par son bouton (EXE-234) : la page
+apply-external qu'il désigne, puis l'adresse écrite dans son script de renvoi.
+Aucun autre site n'a son bouton suivi. Dans le doute, l'annonce reste la fin.
+
 Une offre « non vérifiable » garde sa cause (EXE-232) : ce que la machine a reçu
 pour cette offre à son dernier essai, jamais ce qu'une autre offre a reçu.
 """
@@ -27,6 +31,7 @@ import re
 import time
 from dataclasses import dataclass, field, replace
 from datetime import datetime
+from urllib.parse import urljoin, urlsplit
 
 import requests
 
@@ -62,6 +67,10 @@ _BLOC_ACTIRIS = "bloc-emploi__apply"
 _EDITX_FERME = frozenset({403, 404, 410})
 # Le bouton « Postuler » d'Actiris mène à son espace citoyen, jamais à l'employeur (H2).
 _BOUTON_ACTIRIS = "my.actiris.brussels"
+# Le bouton « Apply » d'ictjob (EXE-234, H1) : une page qui renvoie par script.
+_ICTJOB = "ictjob.be"
+_APPLY_EXTERNAL = "/apply-external"
+_REMPLACE = re.compile(r'window\.location\.replace\(\s*"((?:[^"\\]|\\.)*)"\s*\)')
 
 # Causes d'un « non vérifiable » (EXE-232, H3), dans l'ordre où elles priment.
 CAUSE_MAIL = "candidature par mail"
@@ -232,6 +241,32 @@ def lien_actiris(page: str) -> str | None:
     return None
 
 
+def est_ictjob(nom_site: str) -> bool:
+    return nom_site == _ICTJOB or nom_site.endswith("." + _ICTJOB)
+
+
+def bouton_ictjob(page: str, base: str) -> str | None:
+    """Premier lien de la page dont le chemin finit par /apply-external (H3)."""
+    for href in _HREF.findall(page):
+        lien = urljoin(base, html.unescape(href).strip())
+        if urlsplit(lien).path.rstrip("/").endswith(_APPLY_EXTERNAL):
+            return lien
+    return None
+
+
+def renvoi_ictjob(page: str) -> str | None:
+    """L'adresse de window.location.replace, barres déséchappées (H1), en http."""
+    trouve = _REMPLACE.search(page)
+    if trouve is None:
+        return None
+    try:
+        adresse = json.loads(f'"{trouve.group(1)}"')
+    except ValueError:
+        adresse = trouve.group(1).replace("\\/", "/")
+    adresse = adresse.strip()
+    return adresse if adresse.lower().startswith(("http://", "https://")) else None
+
+
 def _date_editx(valeur: object) -> str | None:
     """onlineDate.value, « AAAA-MM-JJ HH:MM:SS » en UTC (H2c) → « AAAA-MM-JJ »."""
     if not isinstance(valeur, str):
@@ -292,7 +327,9 @@ class Course:
         elif self.page is None or p.fin_forme in (MAIL, FORMULAIRE):
             p.ouverture = ouv.NON_VERIFIABLE
         else:
-            p.ouverture, p.fermeture = ouv.juger_page(self.page, self.lecteur.phrases)
+            p.ouverture, p.fermeture = ouv.juger_page(
+                self.page, self.lecteur.phrases, self.lecteur.suivi
+            )
             if p.fermeture is not None and p.fermeture["signe"] == ouv.RENVOI:
                 p.fin_forme = PAGE
                 p.fin_adresse = p.cle = self.page.demandee
@@ -378,11 +415,33 @@ class Course:
         self.page = ouv.PageLue(self._propre(lien), arrivee, code, rep.texte)
         if porte_suivi(lien, self.lecteur.suivi) and self._renvoye():
             return self._relire(self.page.demandee)
-        accueil = est_accueil(lien) or est_accueil(arrivee)
-        return self._fin(ACCUEIL if accueil else PAGE, self._propre(arrivee))
+        cible = self._bouton(arrivee, code, rep.texte)
+        if cible is not None:
+            self.page = None
+            return self._suivre(cible)
+        return self._fin(self._forme(lien, arrivee), self._propre(arrivee))
+
+    def _forme(self, demandee: str, arrivee: str) -> str:
+        suivi = self.lecteur.suivi
+        accueil = est_accueil(demandee, suivi) or est_accueil(arrivee, suivi)
+        return ACCUEIL if accueil else PAGE
+
+    def _bouton(self, arrivee: str, code: int, texte: str) -> str | None:
+        """Une page d'annonce ictjob lue : l'adresse où mène son bouton, lue dans
+        la page apply-external, une seule demande au programme (EXE-234, H3).
+        Sans lien, sans réponse 200 ou sans adresse de renvoi : None."""
+        if not est_ictjob(site(arrivee)) or not 200 <= code < 300:
+            return None
+        bouton = bouton_ictjob(texte, arrivee)
+        if bouton is None or len(self.maillons) >= MAX_MAILLONS:
+            return None
+        rep = self._get(bouton)
+        if rep is None or rep.chaine[-1][1] != 200:
+            return None
+        return renvoi_ictjob(rep.texte)
 
     def _renvoye(self) -> bool:
-        _, signe = ouv.juger_page(self.page, self.lecteur.phrases)
+        _, signe = ouv.juger_page(self.page, self.lecteur.phrases, self.lecteur.suivi)
         return signe is not None and signe["signe"] == ouv.RENVOI
 
     def _relire(self, propre: str) -> Parcours:
@@ -396,8 +455,7 @@ class Course:
             return self._fin(PAGE, propre)
         arrivee, code = rep.chaine[-1]
         self.page = ouv.PageLue(propre, arrivee, code, rep.texte)
-        accueil = est_accueil(propre) or est_accueil(arrivee)
-        return self._fin(ACCUEIL if accueil else PAGE, self._propre(arrivee))
+        return self._fin(self._forme(propre, arrivee), self._propre(arrivee))
 
     def _editx(self, lien: str, numero: str) -> Parcours:
         self.editx = numero

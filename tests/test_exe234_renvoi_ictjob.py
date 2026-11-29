@@ -190,7 +190,9 @@ def _annonce(lien_apply: str | None = APPLY_EXTERNAL, adresse=ANNONCE_ICTJOB):
         if lien_apply
         else ""
     )
-    return t218._rep(adresse, f"<html><body><h1>Data Engineer</h1>{bouton}</body></html>")
+    return t218._rep(
+        adresse, f"<html><body><h1>Data Engineer</h1>{bouton}</body></html>"
+    )
 
 
 def _apply_external(cible: str | None = EMPLOYEUR, code: int = 200):

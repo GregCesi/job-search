@@ -44,6 +44,9 @@ def nettoyer(adresse: str, suivi: Suivi) -> str:
         if not suivi.est_de_suivi(cle)
     ]
     chemin = parts.path.rstrip("/")
+    if not chemin and requete:
+        # Une racine qui porte un paramètre de l'offre garde sa barre (EXE-234).
+        chemin = "/"
     return urlunsplit(
         (parts.scheme.lower(), parts.netloc.lower(), chemin, urlencode(requete), "")
     )
@@ -59,5 +62,26 @@ def site(adresse: str) -> str:
     return urlsplit(adresse).netloc.lower()
 
 
-def est_accueil(adresse: str) -> bool:
-    return urlsplit(adresse).path in ("", "/")
+def est_accueil(adresse: str, suivi: Suivi | None = None) -> bool:
+    """Chemin vide ou « / », et aucun paramètre autre que de suivi (EXE-234, H3)."""
+    parts = urlsplit(adresse)
+    if parts.path not in ("", "/"):
+        return False
+    requete = parse_qsl(parts.query, keep_blank_values=True)
+    return all(suivi is not None and suivi.est_de_suivi(cle) for cle, _ in requete)
+
+
+def _sans_www(nom_site: str) -> str:
+    return nom_site[len("www.") :] if nom_site.startswith("www.") else nom_site
+
+
+def plus_haute(demandee: str, arrivee: str) -> bool:
+    """L'arrivée est une page plus haute du même site que l'adresse demandée
+    (EXE-234, H3) : noms de site comparés sans leur « www. » de tête, chemin
+    d'arrivée autre que la racine, et le chemin demandé commence par lui suivi
+    d'une barre ; barres finales et paramètres mis de côté."""
+    a, b = urlsplit(demandee), urlsplit(arrivee)
+    if _sans_www(a.netloc.lower()) != _sans_www(b.netloc.lower()):
+        return False
+    haut = b.path.rstrip("/")
+    return bool(haut) and a.path.rstrip("/").startswith(haut + "/")
