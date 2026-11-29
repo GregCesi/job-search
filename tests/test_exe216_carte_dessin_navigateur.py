@@ -114,6 +114,11 @@ def _donnees(sortie):
     return lire_donnees(sortie)
 
 
+def _nb_fichiers_cv(sortie):
+    d = _donnees(sortie)["fichiers"]
+    return sum(1 for c in d if d[c]["systeme"] == "cv")
+
+
 # ── La page ──────────────────────────────────────────────────────────────────
 
 
@@ -434,7 +439,9 @@ class TestNiveau2:
 class TestNiveau3:
     def test_critere23_les_8_fichiers_du_cv(self, vraie, page):
         ouvrir(page, vraie, "#/systeme/cv")
-        expect(page.locator("#dessin g.bloc[data-fichier]")).to_have_count(8)
+        expect(page.locator("#dessin g.bloc[data-fichier]")).to_have_count(
+            _nb_fichiers_cv(vraie)
+        )
 
     def test_critere24_service_au_dessus_de_skills(self, vraie, page):
         ouvrir(page, vraie, "#/systeme/cv")
@@ -447,7 +454,7 @@ class TestNiveau3:
         d = _donnees(vraie)["fichiers"]
         ouvrir(page, vraie, "#/systeme/cv")
         blocs = page.locator("#dessin g.bloc[data-fichier]")
-        expect(blocs).to_have_count(8)
+        expect(blocs).to_have_count(_nb_fichiers_cv(vraie))
         for g in blocs.all():
             c = g.get_attribute("data-fichier")
             texte = g.text_content()
@@ -517,7 +524,9 @@ class TestNiveau3:
         cv = next(s for s in _donnees(vraie)["systemes"] if s["id"] == "cv")
         ouvrir(page, vraie, "#/systeme/cv")
         expect(panneau(page).locator(".role")).to_have_text(cv["role"])
-        expect(section(page, "Ses fichiers").locator("li")).to_have_count(8)
+        expect(section(page, "Ses fichiers").locator("li")).to_have_count(
+            _nb_fichiers_cv(vraie)
+        )
         expect(section(page, "Ses routes")).to_contain_text("/cv")
         expect(section(page, "Les tables qu'il écrit")).to_contain_text("cvs")
         expect(section(page, "Il utilise")).to_contain_text("Pièces et PDF")

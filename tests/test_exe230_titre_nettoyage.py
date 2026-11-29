@@ -224,12 +224,13 @@ class TestCritere5Date:
 
 
 class TestCritere6CeQuiDecritLePosteReste:
-    def test_cinq_intitules_tels_quels(self, db_path):
+    def test_six_intitules_tels_quels(self, db_path):
         intitules = [
             "Ingénieur QA – Automatisation des tests",
             "Data Scientist - GenAI",
             "AI Engineer – Agents en production",
             "Junior Software Engineer - Energy",
+            "Candidature spontanée, ingénieur IA et automatisation",
         ]
         obtenus = {i: _titre_du_cv(db_path, i) for i in intitules}
         sparagus = "Sparagus - AI Engineer / Data Scientist"

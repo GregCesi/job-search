@@ -105,7 +105,7 @@ def _recoller(texte: str, entreprise: str, lieu: str, lieux_profil: set[str]) ->
     for rang, (sep, morceau) in enumerate(gardes):
         if rang:
             tiret = sep.strip()
-            sortie += f" {tiret} " if tiret else ", "
+            sortie += ", " if tiret == "," else f" {tiret} "
         sortie += morceau.strip()
     return sortie
 
