@@ -48,6 +48,7 @@ def refusee(reseau, tmp_path, monkeypatch):
     reseau.codes[t225._url(t225.ETUDIER)] = 403
     regles = yaml.safe_load(paths.A_POSTULER_PATH.read_text(encoding="utf-8"))
     regles["parcours"]["fenetre_visible"] = ["annonce.test"]
+    regles["parcours"]["a_la_main"] = []
     copie = tmp_path / "a_postuler.yaml"
     copie.write_text(yaml.safe_dump(regles, allow_unicode=True), encoding="utf-8")
     monkeypatch.setattr(paths, "A_POSTULER_PATH", copie)

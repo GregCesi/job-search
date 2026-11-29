@@ -6,7 +6,8 @@ Aucun test n'appelle un site ni ne lance un navigateur : le point d'appel résea
 du parcours (`parcours.reseau.lire`), le lancement du navigateur
 (`parcours.reseau.lancer`) et `check_url` sont simulés. Le témoin est celui
 d'EXE-218 : une offre eures dont le détail EURES mène à EDITx, dont l'API mène au
-lien de l'annonce.
+lien de l'annonce. Les listes de sites sont celles d'EXE-227, posées par ces tests
+dans une copie du fichier de règles (EXE-232, critère 22).
 """
 
 from __future__ import annotations
@@ -229,6 +230,11 @@ class TestNavigateursImpossibles:
         )
         monkeypatch.setattr(verification, "AVANCEMENT", avancement.Avancement())
         assert _impossibles(client) == []
+
+
+@pytest.fixture(autouse=True)
+def _listes(tmp_path, monkeypatch):
+    t227.poser_listes(tmp_path, monkeypatch, **t227.LISTES)
 
 
 @pytest.fixture(autouse=True)

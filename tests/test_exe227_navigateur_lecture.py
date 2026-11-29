@@ -6,7 +6,9 @@ du parcours (`parcours.reseau.lire`), le lancement du navigateur
 dans un dossier temporaire (fixture `_isolate_db_path` de conftest.py).
 
 Les critères 2 à 18 se constatent par POST /offers/check-expirations et par
-GET /offers/{id}/parcours. Le témoin est celui d'EXE-218 : une offre eures dont le
+GET /offers/{id}/parcours. Les listes de sites sont posées par ces tests dans une
+copie de profiles/a_postuler.yaml (EXE-232, critère 22) : aucun ne dépend des
+listes du fichier du dépôt. Le témoin est celui d'EXE-218 : une offre eures dont le
 détail EURES mène à EDITx, dont l'API mène à la page suivie après la source.
 """
 
@@ -152,6 +154,31 @@ def _simuler(monkeypatch, pages: dict, navs: Navigateurs | None = None) -> Toile
 # ---------------------------------------------------------------------------
 # Base et API
 # ---------------------------------------------------------------------------
+
+
+def poser_listes(tmp_path, monkeypatch, **parcours) -> Path:
+    """Une copie du fichier de règles du dépôt, dont les clés de la section
+    `parcours` données remplacent les siennes ; les files la lisent."""
+    regles = yaml.safe_load(
+        (REPO / "profiles" / "a_postuler.yaml").read_text(encoding="utf-8")
+    )
+    regles.setdefault("parcours", {}).update(parcours)
+    chemin = tmp_path / "a_postuler_listes.yaml"
+    chemin.write_text(yaml.safe_dump(regles, allow_unicode=True), encoding="utf-8")
+    monkeypatch.setattr(paths, "A_POSTULER_PATH", chemin)
+    return chemin
+
+
+LISTES = {
+    "fenetre_visible": ["jobat.be", "smartrecruiters.com"],
+    "a_la_main": ["indeed.com"],
+}
+
+
+@pytest.fixture(autouse=True)
+def _listes(tmp_path, monkeypatch):
+    """Les listes de ces tests, posées par eux (EXE-232, critère 22)."""
+    poser_listes(tmp_path, monkeypatch, **LISTES)
 
 
 @pytest.fixture(autouse=True)
@@ -387,9 +414,7 @@ class TestFenetreVisible:
         assert m.get("moyen") == "navigateur visible"
 
     def test_critere_15_jobat_retire_de_la_liste(self, client, monkeypatch, tmp_path):
-        regles = yaml.safe_load(
-            (REPO / "profiles" / "a_postuler.yaml").read_text(encoding="utf-8")
-        )
+        regles = yaml.safe_load(paths.A_POSTULER_PATH.read_text(encoding="utf-8"))
         parcours = regles.setdefault("parcours", {})
         parcours["fenetre_visible"] = [
             s for s in parcours.get("fenetre_visible") or [] if s != "jobat.be"
