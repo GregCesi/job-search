@@ -165,13 +165,15 @@ def run_expiration_check(
     traitées jamais lues est lu aussi, sans verdict (EXE-219).
 
     Chaque offre est enregistrée dès qu'elle est lue (EXE-225, H3). Avec
-    `avancement`, la vérification lui dit l'offre lue et son résultat."""
+    `avancement`, la vérification lui dit l'offre lue et son résultat, et à la fin
+    les navigateurs qui n'ont pas pu être lancés (EXE-231)."""
     suivi = avancement if avancement is not None else Avancement()
     lecteur = ouvrir_lecteur()
     try:
         _verifier_lot(conn, offer_ids, suivi, lecteur)
     finally:
         if lecteur is not None:
+            suivi.navigateurs_impossibles(lecteur.navigateurs.impossibles())
             lecteur.fermer()
 
 

@@ -51,6 +51,7 @@ class Avancement:
         self._duree: int | None = None
         self._nouvelles_sorties: int | None = None
         self._erreur: str | None = None
+        self._navigateurs_impossibles: list[str] = []
 
     def reserver(self, composition: dict | None) -> None:
         """Ouvre une vérification ; `composition` compte les origines du lot, ou
@@ -78,6 +79,11 @@ class Avancement:
             self._verifiees.insert(0, {**offre, "resultat": resultat})
             self._faites += 1
             self._en_cours = None
+
+    def navigateurs_impossibles(self, moyens: list[str]) -> None:
+        """Les navigateurs que la vérification n'a pas pu lancer (EXE-231)."""
+        with self._verrou:
+            self._navigateurs_impossibles = list(moyens)
 
     def terminer(self, nouvelles_sorties: int | None) -> None:
         with self._verrou:
@@ -116,4 +122,5 @@ class Avancement:
                 "duree_secondes": self._duree,
                 "nouvelles_sorties": self._nouvelles_sorties,
                 "erreur": self._erreur,
+                "navigateurs_impossibles": list(self._navigateurs_impossibles),
             }

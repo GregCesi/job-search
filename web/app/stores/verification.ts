@@ -38,6 +38,7 @@ export interface AvancementVerification {
   duree_secondes: number | null
   nouvelles_sorties: number | null
   erreur: string | null
+  navigateurs_impossibles: string[]
 }
 
 export interface OffreALaMain {

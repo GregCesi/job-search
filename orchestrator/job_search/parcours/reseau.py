@@ -10,7 +10,9 @@ formulaire, ni compte, ni clic, ni saisie.
   une fenêtre visible. Il ouvre l'adresse, attend le chargement du document,
   30 secondes au plus, et rend le code de la réponse principale, l'adresse
   d'arrivée et le texte de la page. Aucun déguisement : pas de greffon furtif, pas
-  d'empreinte modifiée, pas de proxy, pas de cookie posé.
+  d'empreinte modifiée, pas de proxy, pas de cookie posé. Les navigateurs d'une
+  vérification partagent un seul pilote Playwright (EXE-231), arrêté avec eux
+  (`arreter_pilote`).
 
 La suite de tests remplace `lire` par un refus et `lancer` par un navigateur
 impossible à lancer (tests/conftest.py) : un test qui ne simule pas ses réponses
@@ -58,19 +60,38 @@ def envoyer_get(adresse: str) -> Reponse:
     return Reponse(chaine=chaine, texte=resp.text)
 
 
+class Pilote:
+    """Le seul pilote Playwright d'une vérification (EXE-231, H3). Playwright refuse
+    un second pilote dans le fil d'un pilote encore ouvert : les navigateurs d'une
+    vérification le partagent. Démarré au premier lancement, arrêté par `arreter`
+    quand la vérification ferme ses navigateurs."""
+
+    def __init__(self) -> None:
+        self._pw = None
+
+    def chromium(self):
+        if self._pw is None:
+            from playwright.sync_api import sync_playwright
+
+            self._pw = sync_playwright().start()
+        return self._pw.chromium
+
+    def arreter(self) -> None:
+        pw, self._pw = self._pw, None
+        if pw is not None:
+            pw.stop()
+
+
+PILOTE = Pilote()
+
+
 class Chromium:
-    """Un Chromium de Playwright ouvert pour une vérification. Chaque page s'ouvre
-    dans un contexte neuf, sans cookie, et se ferme après lecture."""
+    """Un Chromium de Playwright ouvert pour une vérification, sur le pilote
+    partagé. Chaque page s'ouvre dans un contexte neuf, sans cookie, et se ferme
+    après lecture."""
 
     def __init__(self, visible: bool) -> None:
-        from playwright.sync_api import sync_playwright
-
-        self._pilote = sync_playwright().start()
-        try:
-            self._nav = self._pilote.chromium.launch(headless=not visible)
-        except Exception:
-            self._pilote.stop()
-            raise
+        self._nav = PILOTE.chromium().launch(headless=not visible)
 
     def lire(self, adresse: str) -> Reponse:
         page = self._nav.new_page()
@@ -83,14 +104,16 @@ class Chromium:
             page.close()
 
     def fermer(self) -> None:
-        try:
-            self._nav.close()
-        finally:
-            self._pilote.stop()
+        self._nav.close()
 
 
 def lancer_chromium(visible: bool) -> Chromium:
     return Chromium(visible)
+
+
+def arreter_pilote() -> None:
+    """Arrête le pilote partagé, s'il a été démarré."""
+    PILOTE.arreter()
 
 
 lire = envoyer_get

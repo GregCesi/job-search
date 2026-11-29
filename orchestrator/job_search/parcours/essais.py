@@ -9,7 +9,8 @@ réponse (429, 500…) arrête les essais : ce n'est pas un refus.
 Chaque essai lit la page une fois. Un navigateur n'est lancé qu'au premier besoin,
 une fois par vérification et par mode, et fermé à la fin (`Navigateurs.fermer`).
 Un navigateur qui ne se lance pas, ou une page qui ne lui répond pas, n'arrête pas
-la vérification : l'essai compte comme un refus.
+la vérification : l'essai compte comme un refus. Un navigateur qui ne se lance pas
+est rendu par `Navigateurs.impossibles`, que GET /verification montre (EXE-231).
 
 Les deux listes vivent dans profiles/a_postuler.yaml (section `parcours`) : aucun
 nom de site n'est écrit ici.
@@ -105,13 +106,22 @@ class Navigateurs:
             print(f"[parcours] {moyen} : {adresse} sans réponse ({exc})")
             return Essai(None, moyen)
 
+    def impossibles(self) -> list[str]:
+        """Les modes qui n'ont pas pu être lancés, sans fenêtre d'abord."""
+        return [m for m in (NAVIGATEUR, NAVIGATEUR_VISIBLE) if m in self._impossibles]
+
     def fermer(self) -> None:
+        """Ferme les navigateurs, puis le pilote qu'ils partagent (EXE-231)."""
         for moyen, nav in self._ouverts.items():
             try:
                 nav.fermer()
             except Exception as exc:  # un navigateur mal fermé n'arrête rien
                 print(f"[parcours] {moyen} : fermeture en échec ({exc})")
         self._ouverts.clear()
+        try:
+            reseau.arreter_pilote()
+        except Exception as exc:  # un pilote mal arrêté n'arrête rien
+            print(f"[parcours] pilote du navigateur : arrêt en échec ({exc})")
 
 
 def moyens(hote: str, listes: Listes) -> tuple[str, ...]:

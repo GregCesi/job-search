@@ -49,6 +49,12 @@ def nettoyer(adresse: str, suivi: Suivi) -> str:
     )
 
 
+def porte_suivi(adresse: str, suivi: Suivi) -> bool:
+    """L'adresse porte au moins un paramètre de suivi."""
+    requete = parse_qsl(urlsplit(adresse.strip()).query, keep_blank_values=True)
+    return any(suivi.est_de_suivi(cle) for cle, _ in requete)
+
+
 def site(adresse: str) -> str:
     return urlsplit(adresse).netloc.lower()
 

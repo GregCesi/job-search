@@ -11,7 +11,9 @@ se relit au navigateur (`essais`, EXE-227) ; EURES, l'API d'EDITx et la page
 d'annonce d'Actiris ne se lisent qu'au programme. Ce qui n'est pas lu reste vide.
 
 La lecture dit aussi si l'offre est encore ouverte (EXE-218) : ce que la source a
-répondu et la page de fin sont jugés par `ouverture`.
+répondu et la page de fin sont jugés par `ouverture`. Un lien qui porte un
+paramètre de suivi et renvoie vers une page sans le numéro de l'offre se relit
+une fois sans ses paramètres, et c'est cette relecture qui est jugée (EXE-231).
 """
 
 from __future__ import annotations
@@ -31,6 +33,7 @@ from orchestrator.job_search.parcours.adresses import (
     Suivi,
     est_accueil,
     nettoyer,
+    porte_suivi,
     site,
 )
 
@@ -313,7 +316,27 @@ class Course:
             return self._fin(INCONNUE)
         arrivee, code = rep.chaine[-1]
         self.page = ouv.PageLue(self._propre(lien), arrivee, code, rep.texte)
+        if porte_suivi(lien, self.lecteur.suivi) and self._renvoye():
+            return self._relire(self.page.demandee)
         accueil = est_accueil(lien) or est_accueil(arrivee)
+        return self._fin(ACCUEIL if accueil else PAGE, self._propre(arrivee))
+
+    def _renvoye(self) -> bool:
+        _, signe = ouv.juger_page(self.page, self.lecteur.phrases)
+        return signe is not None and signe["signe"] == ouv.RENVOI
+
+    def _relire(self, propre: str) -> Parcours:
+        """Le lien portait un paramètre de suivi et sa page renvoie ailleurs : une
+        seule relecture de l'adresse sans ces paramètres, par les mêmes essais,
+        et c'est elle qui est jugée (EXE-231, H3). Sans réponse, l'offre ne se
+        vérifie pas ; elle n'est jamais fermée par ce défaut."""
+        rep = self._get(propre, page=True)
+        if rep is None:
+            self.page = None
+            return self._fin(PAGE, propre)
+        arrivee, code = rep.chaine[-1]
+        self.page = ouv.PageLue(propre, arrivee, code, rep.texte)
+        accueil = est_accueil(propre) or est_accueil(arrivee)
         return self._fin(ACCUEIL if accueil else PAGE, self._propre(arrivee))
 
     def _editx(self, lien: str, numero: str) -> Parcours:

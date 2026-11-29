@@ -34,6 +34,13 @@
             Vérification interrompue : {{ a.erreur }}
           </p>
           <p v-if="lot" class="text-gray-500">À vérifier : {{ lot }}</p>
+          <p
+            v-for="moyen in a.navigateurs_impossibles ?? []"
+            :key="moyen"
+            class="text-amber-800"
+          >
+            {{ NAVIGATEUR_IMPOSSIBLE[moyen] ?? moyen }}
+          </p>
         </div>
 
         <VerificationALaMain />
@@ -63,6 +70,13 @@ import type { OffreVerification } from '~/stores/verification'
 
 const verification = useVerificationStore()
 const a = computed(() => verification.avancement)
+
+// Le texte de chaque navigateur que la vérification n'a pas pu lancer (EXE-231).
+const NAVIGATEUR_IMPOSSIBLE: Record<string, string> = {
+  navigateur: 'Navigateur sans fenêtre impossible à lancer : ses pages restent non vérifiables',
+  'navigateur visible':
+    'Navigateur à fenêtre visible impossible à lancer : ses pages restent non vérifiables',
+}
 
 function libelle(o: OffreVerification): string {
   return [o.titre, o.entreprise].filter(Boolean).join(' · ')
