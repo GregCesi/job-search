@@ -47,6 +47,8 @@ export interface OffreALaMain {
   entreprise: string
   endroit: string
   adresse: string
+  // Cause du « non vérifiable », rendue par l'API (EXE-232) ; null si inconnue.
+  cause: string | null
 }
 
 export interface ALaMain {

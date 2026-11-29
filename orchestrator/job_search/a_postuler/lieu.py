@@ -47,6 +47,8 @@ class ParcoursFile:
     en_ligne_depuis: str | None = None
     verifiee_le: str | None = None
     ouverture: str | None = None
+    # Cause du « non vérifiable » de la dernière lecture (EXE-232).
+    cause: str | None = None
 
 
 @dataclass(frozen=True)

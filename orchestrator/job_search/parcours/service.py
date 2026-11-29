@@ -8,6 +8,9 @@ fin, la clé et le lieu lus auparavant tels quels.
 La lecture rend l'ouverture de l'offre (EXE-218) : « ouverte », « fermée » ou
 « non vérifiable ». Une offre constatée fermée que la lecture suivante ne peut pas
 vérifier garde son constat de fermeture.
+
+Une offre « non vérifiable » porte sa cause (EXE-232), rendue sous la clé `cause` ;
+elle est vide pour toute autre ouverture, et pour un parcours lu avant EXE-232.
 """
 
 from __future__ import annotations
@@ -72,7 +75,10 @@ def _lire_une(conn: sqlite3.Connection, offer_id: int, lecteur: Lecteur) -> str 
         and precedent.parcours.ouverture == FERMEE
     ):
         parcours = dataclasses.replace(
-            parcours, ouverture=FERMEE, fermeture=precedent.parcours.fermeture
+            parcours,
+            ouverture=FERMEE,
+            fermeture=precedent.parcours.fermeture,
+            cause=None,
         )
         verifiee_le = precedent.verifiee_le
     stockage.ecrire(conn, offer_id, maintenant, parcours, verifiee_le)
@@ -115,6 +121,7 @@ def rendu(depart: Depart, lu: stockage.ParcoursLu | None) -> dict:
             "ouverture": None,
             "verifiee_le": None,
             "fermeture": None,
+            "cause": None,
             "maillons": [],
             "fin": None,
             "cle": None,
@@ -130,6 +137,7 @@ def rendu(depart: Depart, lu: stockage.ParcoursLu | None) -> dict:
         "ouverture": p.ouverture,
         "verifiee_le": lu.verifiee_le,
         "fermeture": p.fermeture,
+        "cause": p.cause if p.ouverture == NON_VERIFIABLE else None,
         "maillons": p.maillons,
         "fin": {"forme": p.fin_forme, "adresse": p.fin_adresse},
         "cle": p.cle,

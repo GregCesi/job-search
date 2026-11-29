@@ -14,6 +14,9 @@ La lecture dit aussi si l'offre est encore ouverte (EXE-218) : ce que la source 
 répondu et la page de fin sont jugés par `ouverture`. Un lien qui porte un
 paramètre de suivi et renvoie vers une page sans le numéro de l'offre se relit
 une fois sans ses paramètres, et c'est cette relecture qui est jugée (EXE-231).
+
+Une offre « non vérifiable » garde sa cause (EXE-232) : ce que la machine a reçu
+pour cette offre à son dernier essai, jamais ce qu'une autre offre a reçu.
 """
 
 from __future__ import annotations
@@ -22,7 +25,7 @@ import html
 import json
 import re
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 
 import requests
@@ -60,6 +63,18 @@ _EDITX_FERME = frozenset({403, 404, 410})
 # Le bouton « Postuler » d'Actiris mène à son espace citoyen, jamais à l'employeur (H2).
 _BOUTON_ACTIRIS = "my.actiris.brussels"
 
+# Causes d'un « non vérifiable » (EXE-232, H3), dans l'ordre où elles priment.
+CAUSE_MAIL = "candidature par mail"
+CAUSE_INTROUVABLE = "lien de candidature introuvable"
+CAUSE_EDITX = "EDITx ne le dit pas"
+CAUSE_A_LA_MAIN = "site laissé à la main : {site}"
+CAUSE_IMPOSSIBLE = "navigateur impossible à lancer"
+CAUSE_CONTROLE = "contrôle anti-robot"
+CAUSE_REFUS = "refusée par le site"
+CAUSE_SANS_REPONSE = "pas de réponse du site"
+CAUSE_TROP = "trop de demandes"
+CAUSE_ERREUR = "erreur du site"
+
 
 @dataclass(frozen=True)
 class Depart:
@@ -87,6 +102,7 @@ class Parcours:
     panne: bool = False
     ouverture: str | None = None
     fermeture: dict | None = None
+    cause: str | None = None
 
 
 class Lecteur:
@@ -103,7 +119,7 @@ class Lecteur:
         self.suivi = suivi
         self.phrases = phrases
         self.listes = listes if listes is not None else essais.Listes()
-        self.navigateurs = essais.Navigateurs()
+        self.navigateurs = essais.Navigateurs(self.listes.attente_secondes)
         self._derniere: dict[str, float] = {}
 
     def _poli(self, adresse: str, lecture):
@@ -123,21 +139,44 @@ class Lecteur:
 
     def demander_page(self, adresse: str) -> essais.Essai:
         """Les essais d'une page suivie après la source : le programme, puis les
-        navigateurs tant que le site refuse. Rend le dernier essai fait."""
+        navigateurs tant que le site refuse. Rend le dernier essai fait, avec le
+        site « à la main » qui a retenu les navigateurs et la marque d'un
+        navigateur impossible à lancer (EXE-232)."""
         try:
             essai = essais.Essai(self.demander(adresse))
         except requests.exceptions.RequestException:
             essai = essais.Essai(None)
         if not essai.refus:
             return essai
+        a_la_main = essais.nom_du_site(site(adresse), self.listes.a_la_main)
+        impossible = False
         for moyen in essais.moyens(site(adresse), self.listes):
             lu = self._poli(adresse, lambda m=moyen: self.navigateurs.lire(m, adresse))
             if lu is None:
+                impossible = True
                 continue
             essai = lu
             if not essai.refus:
                 break
-        return essai
+        return replace(essai, a_la_main=a_la_main, impossible=impossible)
+
+    def cause_page(self, essai: essais.Essai) -> str | None:
+        """La cause que dit le dernier essai d'une page (EXE-232, H3), ou None."""
+        rep = essai.reponse
+        if not essai.refus:
+            code = rep.chaine[-1][1]
+            if code == 429:
+                return CAUSE_TROP
+            return CAUSE_ERREUR if code >= 500 else None
+        if essai.a_la_main is not None:
+            return CAUSE_A_LA_MAIN.format(site=essai.a_la_main)
+        if essai.impossible:
+            return CAUSE_IMPOSSIBLE
+        if rep is None:
+            return CAUSE_SANS_REPONSE
+        if ouv.phrase_trouvee(rep.texte, self.listes.phrases_controle) is not None:
+            return CAUSE_CONTROLE
+        return CAUSE_REFUS
 
     def fermer(self) -> None:
         self.navigateurs.fermer()
@@ -217,9 +256,30 @@ class Course:
         self.page: ouv.PageLue | None = None
         # EDITx répond « candidature ouverte » (openToApply vrai) : EXE-226, H3.
         self.editx_ouverte = False
+        # Pour la cause d'un « non vérifiable » (EXE-232) : le dernier essai d'une
+        # page suivie, et un départ lu sans lien de candidature.
+        self.essai_page: essais.Essai | None = None
+        self.introuvable = False
 
     def lire(self) -> Parcours:
-        return self._juger(self._lire())
+        p = self._juger(self._lire())
+        if p.ouverture == ouv.NON_VERIFIABLE:
+            p.cause = self._cause(p)
+        return p
+
+    def _cause(self, p: Parcours) -> str | None:
+        """Ordre des causes (EXE-232, H3) : mail, lien introuvable, EDITx muet,
+        puis ce que dit le dernier essai de la page ; une API sans réponse n'a
+        pas répondu."""
+        if p.fin_forme == MAIL:
+            return CAUSE_MAIL
+        if self.introuvable:
+            return CAUSE_INTROUVABLE
+        if p.fin_forme == FORMULAIRE:
+            return CAUSE_EDITX
+        if self.essai_page is not None:
+            return self.lecteur.cause_page(self.essai_page)
+        return CAUSE_SANS_REPONSE if self.panne else None
 
     def _juger(self, p: Parcours) -> Parcours:
         """Ordre des signes (H4) : la source, puis la page de fin (code, phrase,
@@ -269,7 +329,7 @@ class Course:
         else:
             return self._suivre(self.depart.url or "")
         if lien is None:
-            return self._fin(INCONNUE)
+            return self._sans_lien(rep)
         return self._suivre(lien)
 
     def _get(
@@ -280,7 +340,7 @@ class Course:
         page suivie (`page`) passe par les essais ; ses maillons sont ceux du
         dernier essai, avec le moyen quand un navigateur l'a fait (EXE-227)."""
         if page:
-            essai = self.lecteur.demander_page(adresse)
+            essai = self.essai_page = self.lecteur.demander_page(adresse)
         else:
             try:
                 essai = essais.Essai(self.lecteur.demander(adresse))
@@ -303,14 +363,14 @@ class Course:
 
     def _suivre(self, lien: str) -> Parcours:
         if len(self.maillons) >= MAX_MAILLONS:
-            return self._fin(INCONNUE)
+            return self._introuvable()
         if lien.lower().startswith("mailto:"):
             return self._fin(MAIL, lien[len("mailto:") :].split("?")[0].strip())
         annonce = _EDITX_ANNONCE.match(lien)
         if annonce:
             return self._editx(lien, annonce.group(1))
         if not lien.lower().startswith(("http://", "https://")):
-            return self._fin(INCONNUE)
+            return self._introuvable()
         rep = self._get(lien, page=True)
         if rep is None or len(self.maillons) > MAX_MAILLONS:
             return self._fin(INCONNUE)
@@ -346,7 +406,7 @@ class Course:
             self._fermer_source(ouv.SOURCE, site(lien), rep)
         data = _json(rep.texte) if rep is not None else None
         if not isinstance(data, dict):
-            return self._fin(INCONNUE)
+            return self._sans_lien(rep)
         if data.get("openToApply") is False:
             self._fermer_source(ouv.EDITX_FERMEE, site(lien), rep)
         self.editx_ouverte = data.get("openToApply") is True
@@ -369,6 +429,18 @@ class Course:
             return self._fin(FORMULAIRE, self._propre(lien))
         if genre == "url" and action:
             return self._suivre(action)
+        return self._introuvable()
+
+    def _introuvable(self) -> Parcours:
+        self.introuvable = True
+        return self._fin(INCONNUE)
+
+    def _sans_lien(self, rep: reseau.Reponse | None) -> Parcours:
+        """Une source ou une API sans lien de candidature : lue (2xx), le lien est
+        introuvable ; sinon sa réponse dit la cause, comme celle d'une page."""
+        if rep is not None and 200 <= rep.chaine[-1][1] < 300:
+            return self._introuvable()
+        self.essai_page = essais.Essai(rep)
         return self._fin(INCONNUE)
 
     def _propre(self, adresse: str) -> str:

@@ -307,13 +307,32 @@ parcours:
     - offer not found
   # Sites dont une page refusée au programme et au navigateur sans fenêtre se
   # relit avec une fenêtre visible (EXE-227, H3). Une page en est quand son hôte
-  # est ce nom ou finit par un point suivi de ce nom.
+  # est ce nom ou finit par un point suivi de ce nom ; « * » désigne tout site
+  # (EXE-232).
   fenetre_visible:
-    - jobat.be
-    - smartrecruiters.com
+    - "*"
   # Sites dont une page ne se relit jamais au navigateur : vérifiés à la main.
+  # Le robots.txt d'Indeed interdit à tout robot ses pages d'annonce (/viewjob),
+  # lu le 29 novembre 2026 : retirer la ligne suffit pour qu'Indeed soit essayé
+  # comme les autres.
   a_la_main:
     - indeed.com
+  # Secondes laissées à une page qui répond d'abord par un refus (401 ou 403)
+  # pour rendre d'elle-même une autre réponse, au navigateur (EXE-232). La
+  # machine regarde la page et ne touche à rien.
+  attente_controle_secondes: 15
+  # Phrases d'un contrôle anti-robot (EXE-232), cherchées sans casse dans le
+  # titre et le texte visible d'une page refusée. Compléter la liste ne touche
+  # pas au code.
+  phrases_controle:
+    - just a moment
+    - un instant
+    - verify you are human
+    - vérifiez que vous êtes humain
+    - vérifier que vous êtes humain
+    - checking your browser
+    - attention required
+    - captcha
   # Jours pendant lesquels mon « ouverte », dit à la main sur une offre que la
   # machine n'a pas pu lire, tient lieu de lecture (EXE-228, H3).
   verdict_a_la_main_jours: 7

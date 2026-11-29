@@ -126,6 +126,7 @@
                 >
                   {{ m }}
                 </span>
+                <span v-if="ligne.cause" data-testid="cause" class="text-xs px-1.5 py-0.5 text-amber-700">{{ ligne.cause }}</span>
               </span>
             </td>
             <td class="px-3 py-3 whitespace-nowrap">{{ ligne.entreprise || '—' }}</td>

@@ -9,8 +9,13 @@ formulaire, ni compte, ni clic, ni saisie.
 - Le navigateur (`lancer`, EXE-227) : Chromium de Playwright, sans fenêtre ou avec
   une fenêtre visible. Il ouvre l'adresse, attend le chargement du document,
   30 secondes au plus, et rend le code de la réponse principale, l'adresse
-  d'arrivée et le texte de la page. Aucun déguisement : pas de greffon furtif, pas
-  d'empreinte modifiée, pas de proxy, pas de cookie posé. Les navigateurs d'une
+  d'arrivée et le texte de la page. Quand cette première réponse est un refus
+  (401 ou 403), il laisse la page ouverte jusqu'à ce qu'elle rende d'elle-même
+  une réponse principale qui n'en est pas un, le délai de `attente_secondes` au
+  plus (EXE-232), et rend la dernière reçue. Pendant l'attente il regarde la page
+  et ne touche à rien : ni clic, ni saisie, ni captcha. Aucun déguisement : pas de
+  greffon furtif, pas d'empreinte modifiée, pas de proxy, pas de cookie posé. Les
+  navigateurs d'une
   vérification partagent un seul pilote Playwright (EXE-231), arrêté avec eux
   (`arreter_pilote`).
 
@@ -28,6 +33,8 @@ import requests
 
 DELAI_SECONDES = 15
 DELAI_NAVIGATEUR_MS = 30_000
+CODES_REFUS = frozenset({401, 403})
+_PAS_MS = 200
 
 ENTETES = {
     "User-Agent": (
@@ -88,23 +95,68 @@ PILOTE = Pilote()
 class Chromium:
     """Un Chromium de Playwright ouvert pour une vérification, sur le pilote
     partagé. Chaque page s'ouvre dans un contexte neuf, sans cookie, et se ferme
-    après lecture."""
+    après lecture. `attente_secondes` : le temps laissé à une page refusée pour
+    rendre d'elle-même une autre réponse (EXE-232) ; 0, aucune attente."""
 
-    def __init__(self, visible: bool) -> None:
+    def __init__(self, visible: bool, attente_secondes: float = 0) -> None:
+        self.attente_secondes = attente_secondes
         self._nav = PILOTE.chromium().launch(headless=not visible)
 
     def lire(self, adresse: str) -> Reponse:
         page = self._nav.new_page()
+        recues: list = []
+
+        def _noter(rep) -> None:
+            if rep.request.is_navigation_request() and rep.frame == page.main_frame:
+                recues.append(rep)
+
+        page.on("response", _noter)
         try:
             rep = page.goto(adresse, wait_until="load", timeout=DELAI_NAVIGATEUR_MS)
             if rep is None:
                 raise RuntimeError(f"aucune réponse principale : {adresse}")
-            return Reponse(chaine=[(page.url, rep.status)], texte=page.content())
+            code = rep.status
+            if code in CODES_REFUS:
+                code = self._attendre(page, recues, code)
+            return Reponse(chaine=[(page.url, code)], texte=_contenu(page))
         finally:
             page.close()
 
+    def _attendre(self, page, recues: list, code: int) -> int:
+        """Laisse la page ouverte, sans y toucher, jusqu'à une réponse principale
+        finale qui n'est pas un refus, ou jusqu'au délai ; rend le code de la
+        dernière réponse finale reçue."""
+        fin = time.monotonic() + self.attente_secondes
+        while time.monotonic() < fin:
+            page.wait_for_timeout(_PAS_MS)
+            finales = [r.status for r in recues if not 300 <= r.status < 400]
+            if finales:
+                code = finales[-1]
+            if code not in CODES_REFUS:
+                reste_ms = max(int((fin - time.monotonic()) * 1000), 1)
+                try:
+                    page.wait_for_load_state("load", timeout=reste_ms)
+                except Exception:  # la page charge encore au délai : lue telle quelle
+                    pass
+                break
+        return code
+
     def fermer(self) -> None:
         self._nav.close()
+
+
+def _contenu(page) -> str:
+    """Le texte de la page ; une page qui navigue encore est relue après son
+    chargement."""
+    for _ in range(3):
+        try:
+            return page.content()
+        except Exception:  # « page is navigating » : on laisse finir le chargement
+            try:
+                page.wait_for_load_state("load", timeout=DELAI_NAVIGATEUR_MS)
+            except Exception:  # le chargement n'aboutit pas : dernier essai
+                pass
+    return page.content()
 
 
 def lancer_chromium(visible: bool) -> Chromium:

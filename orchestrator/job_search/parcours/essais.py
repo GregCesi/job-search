@@ -2,9 +2,14 @@
 
 Premier essai : le programme. Un refus (401, 403 ou pas de réponse) lance le
 deuxième : le navigateur sans fenêtre. Un refus encore, et pour un site de la liste
-`fenetre_visible` seulement, lance le troisième : le navigateur à fenêtre visible.
-Une page d'un site de la liste `a_la_main` ne se lit qu'au programme. Toute autre
-réponse (429, 500…) arrête les essais : ce n'est pas un refus.
+`fenetre_visible` seulement, lance le troisième : le navigateur à fenêtre visible ;
+l'entrée « * » de cette liste désigne tout site (EXE-232). Une page d'un site de la
+liste `a_la_main` ne se lit qu'au programme. Toute autre réponse (429, 500…)
+arrête les essais : ce n'est pas un refus. Chaque offre passe par ses propres
+essais : un refus sur une offre ne fait sauter aucun essai d'une autre.
+
+Un navigateur laisse à une page refusée le délai `attente_controle_secondes` pour
+rendre d'elle-même une autre réponse (`reseau.Chromium`, EXE-232).
 
 Chaque essai lit la page une fois. Un navigateur n'est lancé qu'au premier besoin,
 une fois par vérification et par mode, et fermé à la fin (`Navigateurs.fermer`).
@@ -12,8 +17,9 @@ Un navigateur qui ne se lance pas, ou une page qui ne lui répond pas, n'arrête
 la vérification : l'essai compte comme un refus. Un navigateur qui ne se lance pas
 est rendu par `Navigateurs.impossibles`, que GET /verification montre (EXE-231).
 
-Les deux listes vivent dans profiles/a_postuler.yaml (section `parcours`) : aucun
-nom de site n'est écrit ici.
+Les deux listes, le délai et les phrases d'un contrôle anti-robot vivent dans
+profiles/a_postuler.yaml (section `parcours`) : aucun nom de site ni aucune phrase
+n'est écrit ici.
 """
 
 from __future__ import annotations
@@ -28,21 +34,33 @@ from orchestrator.job_search.parcours import reseau
 NAVIGATEUR = "navigateur"
 NAVIGATEUR_VISIBLE = "navigateur visible"
 
-CODES_REFUS = frozenset({401, 403})
+CODES_REFUS = reseau.CODES_REFUS
+TOUT_SITE = "*"
 
 
 @dataclass(frozen=True)
 class Listes:
-    """Les sites lus avec une fenêtre visible, et ceux laissés à la main."""
+    """Les sites lus avec une fenêtre visible, ceux laissés à la main, le délai
+    laissé à une page refusée et les phrases d'un contrôle anti-robot (EXE-232).
+    Les noms gardent leur écriture du fichier ; ils se comparent sans casse."""
 
     fenetre_visible: tuple[str, ...] = ()
     a_la_main: tuple[str, ...] = ()
+    attente_secondes: float = 0
+    phrases_controle: tuple[str, ...] = ()
 
 
 def _noms(valeur: object) -> tuple[str, ...]:
     if not isinstance(valeur, list):
         return ()
-    return tuple(str(n).strip().casefold() for n in valeur if str(n).strip())
+    return tuple(str(n).strip() for n in valeur if str(n).strip())
+
+
+def _secondes(valeur: object) -> float:
+    try:
+        return max(float(valeur), 0.0)
+    except (TypeError, ValueError):
+        return 0.0
 
 
 def charger_listes(chemin: str | Path) -> Listes:
@@ -52,22 +70,37 @@ def charger_listes(chemin: str | Path) -> Listes:
     return Listes(
         fenetre_visible=_noms(parcours.get("fenetre_visible")),
         a_la_main=_noms(parcours.get("a_la_main")),
+        attente_secondes=_secondes(parcours.get("attente_controle_secondes")),
+        phrases_controle=_noms(parcours.get("phrases_controle")),
     )
 
 
-def du_site(hote: str, noms: tuple[str, ...]) -> bool:
-    """L'hôte est l'un des noms, ou finit par un point suivi de l'un d'eux."""
+def nom_du_site(hote: str, noms: tuple[str, ...]) -> str | None:
+    """Le nom de la liste dont est l'hôte, tel qu'il y est écrit : l'hôte est ce
+    nom, ou finit par un point suivi de ce nom ; « * » vaut pour tout hôte."""
     hote = hote.casefold()
-    return any(hote == n or hote.endswith("." + n) for n in noms)
+    for nom in noms:
+        n = nom.casefold()
+        if n == TOUT_SITE or hote == n or hote.endswith("." + n):
+            return nom
+    return None
+
+
+def du_site(hote: str, noms: tuple[str, ...]) -> bool:
+    return nom_du_site(hote, noms) is not None
 
 
 @dataclass(frozen=True)
 class Essai:
     """Ce qu'un essai a rendu : la réponse, ou None sans réponse, et le moyen de
-    lecture quand c'est un navigateur."""
+    lecture quand c'est un navigateur. Pour les essais d'une page (EXE-232) : le
+    nom de la liste « à la main » qui a retenu les navigateurs, et si l'un d'eux
+    n'a pas pu être lancé."""
 
     reponse: reseau.Reponse | None
     moyen: str | None = None
+    a_la_main: str | None = None
+    impossible: bool = False
 
     @property
     def refus(self) -> bool:
@@ -77,7 +110,8 @@ class Essai:
 class Navigateurs:
     """Les navigateurs d'une vérification, un par mode, lancés au premier besoin."""
 
-    def __init__(self) -> None:
+    def __init__(self, attente_secondes: float = 0) -> None:
+        self.attente_secondes = attente_secondes
         self._ouverts: dict[str, object] = {}
         self._impossibles: set[str] = set()
 
@@ -92,6 +126,8 @@ class Navigateurs:
             print(f"[parcours] {moyen} : lancement impossible ({exc})")
             self._impossibles.add(moyen)
             return None
+        if isinstance(nav, reseau.Chromium):
+            nav.attente_secondes = self.attente_secondes
         self._ouverts[moyen] = nav
         return nav
 

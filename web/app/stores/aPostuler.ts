@@ -37,6 +37,8 @@ export interface LigneAPostuler {
   fin_adresse: string | null
   en_ligne_depuis: string | null
   verifiee_le: string | null
+  // Cause de la marque « non vérifiable », rendue par l'API (EXE-232).
+  cause: string | null
 }
 
 export interface NombresAPostuler {

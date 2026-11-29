@@ -33,7 +33,7 @@ def lire(conn: sqlite3.Connection, offer_id: int) -> ParcoursLu | None:
     row = conn.execute(
         "SELECT lu_le, maillons_json, fin_forme, fin_adresse, cle, lieu_reel, "
         "code_postal, provinces_json, en_ligne_depuis, ouverture, verifiee_le, "
-        "fermeture_json FROM parcours WHERE offer_id = ?",
+        "fermeture_json, cause FROM parcours WHERE offer_id = ?",
         (offer_id,),
     ).fetchone()
     if row is None:
@@ -52,6 +52,7 @@ def lire(conn: sqlite3.Connection, offer_id: int) -> ParcoursLu | None:
             en_ligne_depuis=row[8],
             ouverture=row[9],
             fermeture=json.loads(row[11]) if row[11] else None,
+            cause=row[12],
         ),
     )
 
@@ -68,13 +69,13 @@ def ecrire(
     p: Parcours,
     verifiee_le: str | None = None,
 ) -> None:
-    """Une seconde lecture remplace la première."""
+    """Une seconde lecture remplace la première, cause comprise (EXE-232)."""
     conn.execute(
         """
         INSERT INTO parcours (offer_id, lu_le, maillons_json, fin_forme, fin_adresse,
                               cle, lieu_reel, code_postal, provinces_json, en_ligne_depuis,
-                              ouverture, verifiee_le, fermeture_json)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                              ouverture, verifiee_le, fermeture_json, cause)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(offer_id) DO UPDATE SET
             lu_le           = excluded.lu_le,
             maillons_json   = excluded.maillons_json,
@@ -87,7 +88,8 @@ def ecrire(
             en_ligne_depuis = excluded.en_ligne_depuis,
             ouverture       = excluded.ouverture,
             verifiee_le     = excluded.verifiee_le,
-            fermeture_json  = excluded.fermeture_json
+            fermeture_json  = excluded.fermeture_json,
+            cause           = excluded.cause
         """,
         (
             offer_id,
@@ -103,5 +105,6 @@ def ecrire(
             p.ouverture,
             verifiee_le,
             json.dumps(p.fermeture, ensure_ascii=False) if p.fermeture else None,
+            p.cause,
         ),
     )

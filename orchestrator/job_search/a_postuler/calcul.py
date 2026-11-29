@@ -29,6 +29,7 @@ from orchestrator.job_search.a_postuler.regles import (
 )
 from orchestrator.job_search.matching.profile import Profile
 from orchestrator.job_search.parcours.lecture import ACCUEIL
+from orchestrator.job_search.parcours.ouverture import NON_VERIFIABLE
 from orchestrator.job_search.scoring.aliases import AliasTable
 from orchestrator.job_search.scoring.attainability import compute_attainability
 from orchestrator.job_search.sources.base import ExtractedFacts, RoleLevel
@@ -125,6 +126,8 @@ class Ligne:
     fin_adresse: str | None = None
     en_ligne_depuis: str | None = None
     verifiee_le: str | None = None
+    # Cause de la marque « non vérifiable » (EXE-232) ; None sans elle.
+    cause: str | None = None
 
 
 @dataclass
@@ -471,6 +474,7 @@ def _ligne(
         fin_adresse=p.fin_adresse if p else None,
         en_ligne_depuis=p.en_ligne_depuis if p else None,
         verifiee_le=p.verifiee_le if p else None,
+        cause=p.cause if p and p.ouverture == NON_VERIFIABLE else None,
     )
 
 

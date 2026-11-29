@@ -1,6 +1,6 @@
 <template>
-  <!-- Offres que la machine n'a pas pu lire (EXE-228) : liste, nombre et adresse
-       rendus par GET /verification/a-la-main, jamais calculés ici. -->
+  <!-- Offres que la machine n'a pas pu lire (EXE-228) : liste, nombre, adresse et
+       cause (EXE-232) rendus par GET /verification/a-la-main, jamais calculés ici. -->
   <section
     v-if="!verification.enCours && liste && liste.nombre > 0"
     class="px-4 pb-3"
@@ -17,6 +17,7 @@
       >
         <span class="text-gray-800 truncate">{{ libelle(o) }}</span>
         <span class="text-xs text-gray-400 shrink-0">{{ o.endroit }}</span>
+        <span v-if="o.cause" data-testid="cause" class="text-xs text-amber-700 shrink-0">{{ o.cause }}</span>
         <a
           :href="o.adresse"
           target="_blank"

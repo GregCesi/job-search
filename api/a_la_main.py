@@ -3,7 +3,8 @@
 GET /verification/a-la-main rend, sur le périmètre de « vérifier tout », les
 offres dont la dernière lecture est « non vérifiable », qui ont une adresse à
 ouvrir et qu'aucun de mes verdicts en vigueur ne couvre : leur identifiant, leur
-titre, leur entreprise, l'endroit où elles se trouvent et l'adresse à ouvrir.
+titre, leur entreprise, l'endroit où elles se trouvent, l'adresse à ouvrir et la
+cause de leur « non vérifiable » (EXE-232), vide quand elle n'est pas connue.
 
 POST /offers/{id}/verification-a-la-main garde mon verdict, « ouverte » ou
 « fermée », avec sa date, pour une offre dont la dernière lecture est « non
@@ -58,6 +59,7 @@ def get_a_la_main() -> dict:
         ids, _ = perimetre(conn, classement)
         verdicts = stockage.en_vigueur_maintenant(conn)
         adresses = {}
+        causes = {}
         for oid in ids:
             lu = parcours_stockage.lire(conn, oid)
             if lu is None or lu.parcours.ouverture != NON_VERIFIABLE:
@@ -66,6 +68,7 @@ def get_a_la_main() -> dict:
             adresse = a_la_main.adresse_a_ouvrir(p.fin_forme, p.fin_adresse, p.maillons)
             if adresse and oid not in verdicts:
                 adresses[oid] = adresse
+                causes[oid] = p.cause
         titres = stockage.titres(conn, list(adresses))
     finally:
         conn.close()
@@ -77,6 +80,7 @@ def get_a_la_main() -> dict:
             "entreprise": titres.get(oid, ("", ""))[1],
             "endroit": endroits[oid],
             "adresse": adresse,
+            "cause": causes[oid],
         }
         for oid, adresse in adresses.items()
     ]
