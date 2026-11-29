@@ -12,6 +12,8 @@
 #     Elles restent visibles dans la trace, elles sont juste ignorées au scoring.
 #   - Décision actée : pas de relation d'implication ici (rails!=ruby,
 #     quasar!=vue, react native!=react). Les frameworks restent distincts.
+#   - Décision de Grégoire (28/11/2026, TCK-388) : spring boot -> spring. Seule
+#     dérogation à la règle « pas d'implication » ci-dessus, pour ce seul cas.
 #   - Décision actée : VMware -> tout écrasé sur `vmware` (granularité produit
 #     non nécessaire pour le matching).
 #   - Décision actée : technos molles (ai, ml, nlp, llm, machine_learning...)
@@ -61,7 +63,8 @@ aliases:
   azure_ad:      [azure ad, microsoft_entrada_id]   # Microsoft Entra ID = ex-Azure AD
 
   # --- Outils dev IA (assistants / LLM-as-tool) ---
-  outils_dev_ia: [claude, claudia, anthropic, gpt, chatgpt, gpt-4, openai, cursor, copilot, microsoft copilot, github copilot]
+  outils_dev_ia: [claude, claudia, anthropic, gpt, chatgpt, gpt-4, openai, cursor, copilot, microsoft copilot, github copilot,
+                  claude code, claude agent sdk, api anthropic, anthropic api]   # EXE-229 : écritures du CV de référence
 
   # --- Virtualisation (tout écrasé sur vmware — décision actée) ---
   vmware:        [vmware esxi, esx, vsphere, esxi]
@@ -82,8 +85,10 @@ aliases:
   # STOPGAP ai/ia → llm — amende la décision L17-18 (technos molles).
   # Vrai fix = compétence dérivée Tier-2, backlog.
   llm:           [llms, ai, ia, artificial_intelligence, intelligence_artificielle,
-                  large language models, generative ai, genai, gen ai, ia generative, ia générative, llm api, openai api]   # TCK-211 : même stopgap, étendu aux variantes
-  agents:        [agents_ia, ai_agents, agentic ai, agentic workflows]
+                  large language models, generative ai, genai, gen ai, ia generative, ia générative, llm api, openai api,   # TCK-211 : même stopgap, étendu aux variantes
+                  llm local, local llm]   # EXE-229 : écritures du CV de référence
+  agents:        [agents_ia, ai_agents, agentic ai, agentic workflows,
+                  systèmes agentiques, agentic systems]   # EXE-229 : écritures du CV de référence
   ml:            [machine_learning, ml_frameworks]
   nlp:           []
   rag:           []
@@ -107,6 +112,13 @@ aliases:
   ecs:           [amazon ecs]
   openapi:       [swagger]
 
+  # --- Écritures du CV de référence de Grégoire, FR et EN (EXE-229, TCK-388, 28/11/2026) ---
+  spring:        [spring boot]         # dérogation « pas d'implication » : décision de Grégoire (cf. en-tête)
+  agile:         [agile scrum]
+  llmops:        ["évaluation & tracing d'appels llm", "llm call evaluation & tracing"]
+  api_notion:    [notion api]
+  revues_de_code: [code reviews]
+
 
 exclude:
   # Bruit / non-sens / hallucinations LLM probables
@@ -123,6 +135,8 @@ exclude:
   - os
   - microsoft
   - cloud
+  - "environnement cloud"   # EXE-229 : étiquette du CV, sa parenthèse porte les technos (AWS, Azure, Google Cloud)
+  - "cloud environments"    # EXE-229 : idem, CV anglais
 
   # Langues humaines extraites comme technos (TCK-211)
   - english
