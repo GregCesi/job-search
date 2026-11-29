@@ -203,9 +203,10 @@ class FauxModele:
             yield rep
             return
         if rep is None:
+            numero = entreprise.removeprefix("Entreprise")
             rep = {
-                "titre_fr": f"Modèle FR {entreprise}",
-                "titre_en": f"Model EN {entreprise}",
+                "titre_fr": f"Modèle FR n{numero}",
+                "titre_en": f"Model EN n{numero}",
                 "base": "offre",
             }
         yield _result(rep)
@@ -526,9 +527,7 @@ class TestCritere28ReponseIllisible:
 
 
 class TestCritere29AppelEnEchec:
-    @pytest.mark.parametrize(
-        "panne", ["exception", "sdk_en_erreur", "delai"], ids=str
-    )
+    @pytest.mark.parametrize("panne", ["exception", "sdk_en_erreur", "delai"], ids=str)
     def test_plancher_et_va_au_bout(self, env, monkeypatch, capsys, panne):
         monkeypatch.setattr(titre_modele, "TIMEOUT_S", 0.05)
         reponses = {

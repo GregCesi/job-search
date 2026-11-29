@@ -17,6 +17,7 @@ import pytest
 
 import api.db as api_db
 import orchestrator.job_search.cv.profil as cv_profil
+import orchestrator.job_search.cv.titre_modele as cv_titre_modele
 import orchestrator.job_search.mail.candidature as mail_candidature
 import orchestrator.job_search.parcours.reseau as parcours_reseau
 import orchestrator.job_search.paths as paths
@@ -103,3 +104,16 @@ def _parcours_sans_navigateur(monkeypatch):
 
     monkeypatch.setattr(parcours_reseau, "lancer", _impossible, raising=False)
     return refuses
+
+
+@pytest.fixture(autouse=True)
+def _titre_cv_sans_modele(monkeypatch):
+    """EXE-230, critère 37 : le modèle de titre du CV est un appel impossible pour
+    CHAQUE test qui ne l'a pas remplacé. Un rejeu lancé sans simulation range
+    toutes ses lignes au plancher, motif « appel en échec »."""
+
+    async def _impossible(*, prompt, options):
+        raise RuntimeError("modèle de titre interdit en test")
+        yield  # pragma: no cover — fait de la fonction un générateur async
+
+    monkeypatch.setattr(cv_titre_modele, "query", _impossible)

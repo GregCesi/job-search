@@ -32,7 +32,6 @@ from orchestrator.job_search.cv.profil import (
 from orchestrator.job_search.cv.skills import (
     SkillGroup,
     block_canonicals,
-    clean_title,
     compute_au_cv,
     compute_permitted_additions,
     compute_requested_missing,
@@ -41,6 +40,7 @@ from orchestrator.job_search.cv.skills import (
     generate_cv_html,
     parse_reference_block,
 )
+from orchestrator.job_search.cv.titre import mots_lieu, nettoyer_titre
 from orchestrator.job_search.cv.translation_en import build_cv_html_en
 from orchestrator.job_search.matching.profile import load_profile
 from orchestrator.job_search.paths import (
@@ -158,7 +158,7 @@ async def run_cv(offer_id: int) -> None:
         reset_pending(conn, offer_id)
         try:
             offer = conn.execute(
-                "SELECT title, location, extracted_facts_json, ad_language "
+                "SELECT title, company, location, extracted_facts_json, ad_language "
                 "FROM offers WHERE id = ?",
                 (offer_id,),
             ).fetchone()
@@ -203,7 +203,14 @@ async def run_cv(offer_id: int) -> None:
             )
 
             titre_defaut = get_titre_defaut(conn)
-            title = titre_defaut if titre_defaut else clean_title(offer["title"] or "")
+            # EXE-230 : le nettoyage retire le bruit certain de l'intitulé (lieu,
+            # entreprise, date, parenthèse, marque de genre) — aucun appel modèle.
+            title = titre_defaut or nettoyer_titre(
+                offer["title"] or "",
+                offer["company"],
+                offer["location"],
+                mots_lieu(profile),
+            )
             location = detect_location(offer["location"], profile)
 
             # EXE-63 critères 3-5 : une offre qui nomme des technos toutes déjà couvertes

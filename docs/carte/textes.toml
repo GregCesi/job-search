@@ -171,8 +171,12 @@ fichiers = [
   "orchestrator/job_search/cv/corrections.py",
   "orchestrator/job_search/cv/profil.py",
   "orchestrator/job_search/cv/prompt.py",
+  "orchestrator/job_search/cv/rejeu_titres.py",
   "orchestrator/job_search/cv/service.py",
   "orchestrator/job_search/cv/skills.py",
+  "orchestrator/job_search/cv/stockage.py",
+  "orchestrator/job_search/cv/titre.py",
+  "orchestrator/job_search/cv/titre_modele.py",
   "orchestrator/job_search/cv/translation_en.py",
 ]
 

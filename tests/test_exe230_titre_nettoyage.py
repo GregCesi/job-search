@@ -134,7 +134,9 @@ def _offre(db_path, intitule, entreprise=ENTREPRISE_PAR_DEFAUT, lieu=LIEU_PAR_DE
                 intitule,
                 entreprise,
                 lieu,
-                json.dumps({"techs_required": [{"name": "Python", "importance": "core"}]}),
+                json.dumps(
+                    {"techs_required": [{"name": "Python", "importance": "core"}]}
+                ),
             ),
         )
         conn.commit()
