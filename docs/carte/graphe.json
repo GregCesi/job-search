@@ -15,7 +15,7 @@
   "orchestrator/job_search/ajout/service.py": 2,
   "orchestrator/job_search/cv/profil.py": 1,
   "orchestrator/job_search/cv/service.py": 23,
-  "orchestrator/job_search/expiration/service.py": 3,
+  "orchestrator/job_search/expiration/service.py": 2,
   "orchestrator/job_search/fiche/__main__.py": 1,
   "orchestrator/job_search/fiche/cascade.py": 2,
   "orchestrator/job_search/fiche/service.py": 4,
@@ -26,17 +26,19 @@
   "orchestrator/job_search/lettre/stockage.py": 3,
   "orchestrator/job_search/lettre_en/stockage.py": 4,
   "orchestrator/job_search/mail/generation.py": 4,
+  "orchestrator/job_search/parcours/stockage.py": 4,
   "orchestrator/job_search/pdf/filename.py": 2,
   "orchestrator/job_search/reference/dataset.py": 1,
   "orchestrator/job_search/rescore.py": 1,
   "orchestrator/job_search/run.py": 10,
-  "orchestrator/job_search/storage/a_postuler.py": 2,
-  "orchestrator/job_search/storage/db.py": 46,
+  "orchestrator/job_search/storage/a_postuler.py": 5,
+  "orchestrator/job_search/storage/db.py": 48,
   "orchestrator/job_search/storage/dedup.py": 2,
   "orchestrator/job_search/storage/offers.py": 2,
+  "orchestrator/job_search/storage/remises.py": 3,
   "orchestrator/job_search/storage/reviews.py": 2,
   "orchestrator/job_search/suivi/reprise.py": 5,
-  "orchestrator/job_search/suivi/storage.py": 16,
+  "orchestrator/job_search/suivi/storage.py": 17,
   "orchestrator/job_search/verdict.py": 2
  },
  "fichiers": [
@@ -58,12 +60,16 @@
   "api/pieces.py",
   "api/reference.py",
   "api/schemas.py",
+  "api/sorties.py",
   "api/traces.py",
   "api/traces_reader.py",
+  "api/verification.py",
   "api/view_profile.py",
   "orchestrator/job_search/a_postuler/__init__.py",
   "orchestrator/job_search/a_postuler/calcul.py",
+  "orchestrator/job_search/a_postuler/lieu.py",
   "orchestrator/job_search/a_postuler/regles.py",
+  "orchestrator/job_search/a_postuler/sorties.py",
   "orchestrator/job_search/ajout/__init__.py",
   "orchestrator/job_search/ajout/identification.py",
   "orchestrator/job_search/ajout/service.py",
@@ -77,6 +83,8 @@
   "orchestrator/job_search/cv/skills.py",
   "orchestrator/job_search/cv/translation_en.py",
   "orchestrator/job_search/digest/formatter.py",
+  "orchestrator/job_search/expiration/avancement.py",
+  "orchestrator/job_search/expiration/fin_de_run.py",
   "orchestrator/job_search/expiration/service.py",
   "orchestrator/job_search/fiche/__main__.py",
   "orchestrator/job_search/fiche/cascade.py",
@@ -100,6 +108,12 @@
   "orchestrator/job_search/mail/candidature.py",
   "orchestrator/job_search/mail/generation.py",
   "orchestrator/job_search/matching/profile.py",
+  "orchestrator/job_search/parcours/adresses.py",
+  "orchestrator/job_search/parcours/lecture.py",
+  "orchestrator/job_search/parcours/ouverture.py",
+  "orchestrator/job_search/parcours/reseau.py",
+  "orchestrator/job_search/parcours/service.py",
+  "orchestrator/job_search/parcours/stockage.py",
   "orchestrator/job_search/paths.py",
   "orchestrator/job_search/pdf/__init__.py",
   "orchestrator/job_search/pdf/coordonnees.py",
@@ -140,6 +154,7 @@
   "orchestrator/job_search/storage/db.py",
   "orchestrator/job_search/storage/dedup.py",
   "orchestrator/job_search/storage/offers.py",
+  "orchestrator/job_search/storage/remises.py",
   "orchestrator/job_search/storage/reviews.py",
   "orchestrator/job_search/suivi/etats.py",
   "orchestrator/job_search/suivi/reprise.py",
@@ -166,8 +181,10 @@
   "web/app/components/OfferSidePanel.vue",
   "web/app/components/OffersTable.vue",
   "web/app/components/PieceReadyToggle.vue",
+  "web/app/components/SortiesPanneau.vue",
   "web/app/components/TriGestes.vue",
   "web/app/components/VerdictBadge.vue",
+  "web/app/components/VerificationFenetre.vue",
   "web/app/pages/index.vue",
   "web/app/pages/offers/[id].vue",
   "web/app/pages/operateur.vue",
@@ -179,7 +196,9 @@
   "web/app/stores/offers.ts",
   "web/app/stores/pieceNotifications.ts",
   "web/app/stores/traces.ts",
-  "web/app/utils/categorie.ts"
+  "web/app/stores/verification.ts",
+  "web/app/utils/categorie.ts",
+  "web/app/utils/jourDeBruxelles.ts"
  ],
  "fleches": [
   [
@@ -196,6 +215,10 @@
   ],
   [
    "api/a_postuler.py",
+   "orchestrator/job_search/a_postuler/sorties.py"
+  ],
+  [
+   "api/a_postuler.py",
    "orchestrator/job_search/matching/profile.py"
   ],
   [
@@ -209,10 +232,6 @@
   [
    "api/a_postuler.py",
    "orchestrator/job_search/storage/a_postuler.py"
-  ],
-  [
-   "api/a_postuler.py",
-   "orchestrator/job_search/suivi/storage.py"
   ],
   [
    "api/ajouts.py",
@@ -312,6 +331,10 @@
   ],
   [
    "api/expiration.py",
+   "api/a_postuler.py"
+  ],
+  [
+   "api/expiration.py",
    "api/db.py"
   ],
   [
@@ -320,7 +343,27 @@
   ],
   [
    "api/expiration.py",
+   "api/sorties.py"
+  ],
+  [
+   "api/expiration.py",
+   "api/verification.py"
+  ],
+  [
+   "api/expiration.py",
+   "orchestrator/job_search/expiration/avancement.py"
+  ],
+  [
+   "api/expiration.py",
+   "orchestrator/job_search/expiration/fin_de_run.py"
+  ],
+  [
+   "api/expiration.py",
    "orchestrator/job_search/expiration/service.py"
+  ],
+  [
+   "api/expiration.py",
+   "orchestrator/job_search/parcours/service.py"
   ],
   [
    "api/expiration.py",
@@ -604,7 +647,15 @@
   ],
   [
    "api/main.py",
+   "api/sorties.py"
+  ],
+  [
+   "api/main.py",
    "api/traces.py"
+  ],
+  [
+   "api/main.py",
+   "api/verification.py"
   ],
   [
    "api/main.py",
@@ -707,6 +758,34 @@
    "orchestrator/job_search/sources/base.py"
   ],
   [
+   "api/sorties.py",
+   "api/a_postuler.py"
+  ],
+  [
+   "api/sorties.py",
+   "api/db.py"
+  ],
+  [
+   "api/sorties.py",
+   "orchestrator/job_search/a_postuler/sorties.py"
+  ],
+  [
+   "api/sorties.py",
+   "orchestrator/job_search/parcours/stockage.py"
+  ],
+  [
+   "api/sorties.py",
+   "orchestrator/job_search/storage/a_postuler.py"
+  ],
+  [
+   "api/sorties.py",
+   "orchestrator/job_search/storage/remises.py"
+  ],
+  [
+   "api/sorties.py",
+   "orchestrator/job_search/suivi/storage.py"
+  ],
+  [
    "api/traces.py",
    "api/db.py"
   ],
@@ -731,12 +810,20 @@
    "orchestrator/job_search/paths.py"
   ],
   [
+   "api/verification.py",
+   "orchestrator/job_search/expiration/avancement.py"
+  ],
+  [
    "api/view_profile.py",
    "orchestrator/job_search/matching/profile.py"
   ],
   [
    "api/view_profile.py",
    "orchestrator/job_search/paths.py"
+  ],
+  [
+   "orchestrator/job_search/a_postuler/calcul.py",
+   "orchestrator/job_search/a_postuler/lieu.py"
   ],
   [
    "orchestrator/job_search/a_postuler/calcul.py",
@@ -761,6 +848,38 @@
   [
    "orchestrator/job_search/a_postuler/calcul.py",
    "orchestrator/job_search/suivi/etats.py"
+  ],
+  [
+   "orchestrator/job_search/a_postuler/lieu.py",
+   "orchestrator/job_search/a_postuler/regles.py"
+  ],
+  [
+   "orchestrator/job_search/a_postuler/lieu.py",
+   "orchestrator/job_search/parcours/lecture.py"
+  ],
+  [
+   "orchestrator/job_search/a_postuler/sorties.py",
+   "orchestrator/job_search/a_postuler/calcul.py"
+  ],
+  [
+   "orchestrator/job_search/a_postuler/sorties.py",
+   "orchestrator/job_search/a_postuler/lieu.py"
+  ],
+  [
+   "orchestrator/job_search/a_postuler/sorties.py",
+   "orchestrator/job_search/a_postuler/regles.py"
+  ],
+  [
+   "orchestrator/job_search/a_postuler/sorties.py",
+   "orchestrator/job_search/matching/profile.py"
+  ],
+  [
+   "orchestrator/job_search/a_postuler/sorties.py",
+   "orchestrator/job_search/parcours/lecture.py"
+  ],
+  [
+   "orchestrator/job_search/a_postuler/sorties.py",
+   "orchestrator/job_search/scoring/aliases.py"
   ],
   [
    "orchestrator/job_search/ajout/identification.py",
@@ -881,6 +1000,62 @@
   [
    "orchestrator/job_search/digest/formatter.py",
    "orchestrator/job_search/storage/offers.py"
+  ],
+  [
+   "orchestrator/job_search/expiration/fin_de_run.py",
+   "orchestrator/job_search/a_postuler/calcul.py"
+  ],
+  [
+   "orchestrator/job_search/expiration/fin_de_run.py",
+   "orchestrator/job_search/a_postuler/regles.py"
+  ],
+  [
+   "orchestrator/job_search/expiration/fin_de_run.py",
+   "orchestrator/job_search/a_postuler/sorties.py"
+  ],
+  [
+   "orchestrator/job_search/expiration/fin_de_run.py",
+   "orchestrator/job_search/expiration/service.py"
+  ],
+  [
+   "orchestrator/job_search/expiration/fin_de_run.py",
+   "orchestrator/job_search/matching/profile.py"
+  ],
+  [
+   "orchestrator/job_search/expiration/fin_de_run.py",
+   "orchestrator/job_search/paths.py"
+  ],
+  [
+   "orchestrator/job_search/expiration/fin_de_run.py",
+   "orchestrator/job_search/scoring/aliases.py"
+  ],
+  [
+   "orchestrator/job_search/expiration/fin_de_run.py",
+   "orchestrator/job_search/storage/a_postuler.py"
+  ],
+  [
+   "orchestrator/job_search/expiration/fin_de_run.py",
+   "orchestrator/job_search/suivi/storage.py"
+  ],
+  [
+   "orchestrator/job_search/expiration/service.py",
+   "orchestrator/job_search/expiration/avancement.py"
+  ],
+  [
+   "orchestrator/job_search/expiration/service.py",
+   "orchestrator/job_search/parcours/ouverture.py"
+  ],
+  [
+   "orchestrator/job_search/expiration/service.py",
+   "orchestrator/job_search/parcours/service.py"
+  ],
+  [
+   "orchestrator/job_search/expiration/service.py",
+   "orchestrator/job_search/parcours/stockage.py"
+  ],
+  [
+   "orchestrator/job_search/expiration/service.py",
+   "orchestrator/job_search/suivi/etats.py"
   ],
   [
    "orchestrator/job_search/expiration/service.py",
@@ -1111,6 +1286,46 @@
    "orchestrator/job_search/sources/base.py"
   ],
   [
+   "orchestrator/job_search/parcours/lecture.py",
+   "orchestrator/job_search/parcours/adresses.py"
+  ],
+  [
+   "orchestrator/job_search/parcours/lecture.py",
+   "orchestrator/job_search/parcours/ouverture.py"
+  ],
+  [
+   "orchestrator/job_search/parcours/lecture.py",
+   "orchestrator/job_search/parcours/reseau.py"
+  ],
+  [
+   "orchestrator/job_search/parcours/ouverture.py",
+   "orchestrator/job_search/parcours/adresses.py"
+  ],
+  [
+   "orchestrator/job_search/parcours/service.py",
+   "orchestrator/job_search/parcours/adresses.py"
+  ],
+  [
+   "orchestrator/job_search/parcours/service.py",
+   "orchestrator/job_search/parcours/lecture.py"
+  ],
+  [
+   "orchestrator/job_search/parcours/service.py",
+   "orchestrator/job_search/parcours/ouverture.py"
+  ],
+  [
+   "orchestrator/job_search/parcours/service.py",
+   "orchestrator/job_search/parcours/stockage.py"
+  ],
+  [
+   "orchestrator/job_search/parcours/service.py",
+   "orchestrator/job_search/paths.py"
+  ],
+  [
+   "orchestrator/job_search/parcours/stockage.py",
+   "orchestrator/job_search/parcours/lecture.py"
+  ],
+  [
    "orchestrator/job_search/pdf/coordonnees.py",
    "orchestrator/job_search/paths.py"
   ],
@@ -1289,6 +1504,10 @@
   [
    "orchestrator/job_search/run.py",
    "orchestrator/job_search/digest/formatter.py"
+  ],
+  [
+   "orchestrator/job_search/run.py",
+   "orchestrator/job_search/expiration/fin_de_run.py"
   ],
   [
    "orchestrator/job_search/run.py",
@@ -1499,6 +1718,26 @@
    "orchestrator/job_search/a_postuler/calcul.py"
   ],
   [
+   "orchestrator/job_search/storage/a_postuler.py",
+   "orchestrator/job_search/a_postuler/lieu.py"
+  ],
+  [
+   "orchestrator/job_search/storage/a_postuler.py",
+   "orchestrator/job_search/a_postuler/sorties.py"
+  ],
+  [
+   "orchestrator/job_search/storage/a_postuler.py",
+   "orchestrator/job_search/parcours/lecture.py"
+  ],
+  [
+   "orchestrator/job_search/storage/a_postuler.py",
+   "orchestrator/job_search/storage/remises.py"
+  ],
+  [
+   "orchestrator/job_search/storage/a_postuler.py",
+   "orchestrator/job_search/suivi/storage.py"
+  ],
+  [
    "orchestrator/job_search/storage/db.py",
    "orchestrator/job_search/paths.py"
   ],
@@ -1553,9 +1792,11 @@
  ],
  "routes": {
   "DELETE /cv/titre-defaut": "api/cv.py",
+  "DELETE /offers/{offer_id}/remise": "api/sorties.py",
   "DELETE /offers/{offer_id}/revue": "api/offers.py",
   "DELETE /offers/{offer_id}/verdict": "api/offers.py",
   "GET /a-postuler": "api/a_postuler.py",
+  "GET /a-postuler/sorties": "api/sorties.py",
   "GET /ajouts": "api/ajouts.py",
   "GET /ajouts/{ajout_id}": "api/ajouts.py",
   "GET /avancement": "api/avancement.py",
@@ -1584,14 +1825,17 @@
   "GET /offers/{offer_id}/lettre/versions/{version_id}/appels": "api/lettre.py",
   "GET /offers/{offer_id}/mail": "api/mail.py",
   "GET /offers/{offer_id}/mail/appel": "api/mail.py",
+  "GET /offers/{offer_id}/parcours": "api/expiration.py",
   "GET /offers/{offer_id}/pieces": "api/pieces.py",
   "GET /offers/{offer_id}/review": "api/offers.py",
   "GET /reference": "api/reference.py",
   "GET /reference/{entry_id}": "api/reference.py",
+  "GET /suivi/annonces": "api/sorties.py",
   "GET /traces": "api/traces.py",
   "GET /traces/counts": "api/traces.py",
   "GET /traces/export": "api/traces.py",
   "GET /traces/versions": "api/traces.py",
+  "GET /verification": "api/verification.py",
   "PATCH /offers/{offer_id}/fiche/points/{point_idx}": "api/fiche.py",
   "POST /ajouts": "api/ajouts.py",
   "POST /offers/check-expirations": "api/expiration.py",
@@ -1614,6 +1858,7 @@
   "POST /offers/{offer_id}/lettre/revenir": "api/lettre.py",
   "POST /offers/{offer_id}/mail/generer": "api/mail.py",
   "POST /offers/{offer_id}/reference": "api/reference.py",
+  "POST /offers/{offer_id}/remise": "api/sorties.py",
   "PUT /cv/titre-defaut": "api/cv.py",
   "PUT /offers/{offer_id}/category-review": "api/offers.py",
   "PUT /offers/{offer_id}/cv/pret": "api/pieces.py",
@@ -1849,6 +2094,15 @@
     "mails"
    ]
   },
+  "orchestrator/job_search/parcours/stockage.py": {
+   "ecrites": [
+    "parcours"
+   ],
+   "lues": [
+    "offers",
+    "parcours"
+   ]
+  },
   "orchestrator/job_search/pdf/filename.py": {
    "ecrites": [],
    "lues": [
@@ -1878,7 +2132,8 @@
    "ecrites": [],
    "lues": [
     "expirations",
-    "offers"
+    "offers",
+    "parcours"
    ]
   },
   "orchestrator/job_search/storage/db.py": {
@@ -1898,6 +2153,8 @@
     "lettres_en",
     "mails",
     "offers",
+    "parcours",
+    "remises",
     "reprise_suivi_candidatures",
     "revues_hors_perimetre",
     "verdicts"
@@ -1920,6 +2177,14 @@
    ],
    "lues": [
     "offers"
+   ]
+  },
+  "orchestrator/job_search/storage/remises.py": {
+   "ecrites": [
+    "remises"
+   ],
+   "lues": [
+    "remises"
    ]
   },
   "orchestrator/job_search/storage/reviews.py": {
