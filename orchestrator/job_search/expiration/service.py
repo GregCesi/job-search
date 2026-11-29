@@ -96,13 +96,15 @@ def _offres(conn: sqlite3.Connection, offer_ids: list[int] | None) -> list:
 
 def _traitees_jamais_lues(conn: sqlite3.Connection, exclues: list[int]) -> list[int]:
     """Les offres dont l'état n'est pas « à trier » et dont le parcours n'a jamais
-    été lu, hors `exclues` (EXE-219)."""
+    été lu, hors `exclues` (EXE-219), et qui ont un point de départ : une offre
+    sans lien ne peut pas être lue (EXE-233)."""
     lues = parcours_stockage.offres_lues(conn) | set(exclues)
-    return sorted(
+    jamais_lues = sorted(
         oid
         for oid, etat in suivi_storage.etat_map(conn).items()
         if etat != etats.A_TRIER and oid not in lues
     )
+    return parcours_stockage.avec_lien(conn, jamais_lues, employeur=False)
 
 
 def _codes(checks: list[tuple[str, int | None, str]]) -> list[int]:
@@ -119,8 +121,20 @@ def _resultat(ouverture: str | None) -> str:
     return ouverture if ouverture in (FERMEE, OUVERTE) else NON_VERIFIABLE
 
 
-def _verifier_une(conn: sqlite3.Connection, row, lecteur) -> str:
-    """Vérifie une offre, enregistre son état recalculé et rend son résultat."""
+def _cause(
+    conn: sqlite3.Connection, offer_id: int, ouverture: str | None
+) -> str | None:
+    """La cause d'un « non vérifiable » que la lecture de l'instant a gardée
+    (EXE-233), ou None si cette lecture n'a pas dit « non vérifiable »."""
+    if ouverture != NON_VERIFIABLE:
+        return None
+    lu = parcours_stockage.lire(conn, offer_id)
+    return lu.parcours.cause if lu is not None else None
+
+
+def _verifier_une(conn: sqlite3.Connection, row, lecteur) -> tuple[str, str | None]:
+    """Vérifie une offre, enregistre son état recalculé et rend son résultat, avec
+    la cause d'un « non vérifiable » (EXE-233)."""
     offre = [(u, *check_url(u)) for u in (row["offer_url"],) if u]
     employeur = [(u, *check_url(u)) for u in (row["employer_url"],) if u]
     ouverture = verifier_parcours(conn, row["offer_id"], lecteur)
@@ -146,7 +160,9 @@ def _verifier_une(conn: sqlite3.Connection, row, lecteur) -> str:
         (row["offer_id"], int(expired), now, checks_json),
     )
     conn.commit()
-    return FERMEE if expired else _resultat(ouverture)
+    if expired:
+        return FERMEE, None
+    return _resultat(ouverture), _cause(conn, row["offer_id"], ouverture)
 
 
 def run_expiration_check(
@@ -186,7 +202,7 @@ def _verifier_lot(
     suivi.commencer(len(rows) + len(traitees), len(traitees))
     for row in rows:
         suivi.lire(_offre(row))
-        suivi.faite(_offre(row), _verifier_une(conn, row, lecteur))
+        suivi.faite(_offre(row), *_verifier_une(conn, row, lecteur))
     for oid in traitees:
         offre = (
             _offre(noms[oid])
@@ -196,5 +212,5 @@ def _verifier_lot(
         suivi.lire(offre)
         ouverture = verifier_parcours(conn, oid, lecteur)
         conn.commit()
-        suivi.faite(offre, _resultat(ouverture))
+        suivi.faite(offre, _resultat(ouverture), _cause(conn, oid, ouverture))
     conn.commit()

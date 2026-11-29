@@ -57,6 +57,7 @@
           >
             <span class="text-gray-800 truncate">{{ libelle(o) }}</span>
             <span class="text-xs text-gray-500 shrink-0">{{ o.resultat }}</span>
+            <span v-if="o.cause" class="text-xs text-amber-800 shrink-0">{{ o.cause }}</span>
           </li>
         </ul>
       </section>

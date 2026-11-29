@@ -10,7 +10,7 @@ import json
 import sqlite3
 from dataclasses import dataclass
 
-from orchestrator.job_search.parcours.lecture import Depart, Parcours
+from orchestrator.job_search.parcours.lecture import Depart, Parcours, depart_possible
 
 
 @dataclass(frozen=True)
@@ -55,6 +55,35 @@ def lire(conn: sqlite3.Connection, offer_id: int) -> ParcoursLu | None:
             cause=row[12],
         ),
     )
+
+
+def avec_lien(
+    conn: sqlite3.Connection, ids: list[int], employeur: bool = True
+) -> list[int]:
+    """Les offres de `ids`, dans leur ordre, qui ont un point de départ, ou, avec
+    `employeur`, une URL employeur saisie à la main (EXE-233). Une offre sans
+    aucun lien n'a rien à lire."""
+    if not ids:
+        return []
+    marques = ",".join("?" for _ in ids)
+    gardees = {
+        r[0]
+        for r in conn.execute(
+            f"SELECT id, source, source_id, url FROM offers WHERE id IN ({marques})",
+            list(ids),
+        ).fetchall()
+        if depart_possible(Depart(source=r[1] or "", source_id=r[2] or "", url=r[3]))
+    }
+    if employeur:
+        gardees |= {
+            r[0]
+            for r in conn.execute(
+                "SELECT offer_id FROM expirations WHERE employer_url IS NOT NULL "
+                f"AND employer_url != '' AND offer_id IN ({marques})",
+                list(ids),
+            ).fetchall()
+        }
+    return [oid for oid in ids if oid in gardees]
 
 
 def offres_lues(conn: sqlite3.Connection) -> set[int]:

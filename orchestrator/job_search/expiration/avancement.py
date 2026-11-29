@@ -16,6 +16,8 @@ import threading
 import time
 from datetime import datetime, timezone
 
+from orchestrator.job_search.parcours.ouverture import NON_VERIFIABLE
+
 AUCUNE = "aucune"
 EN_COURS = "en cours"
 TERMINEE = "terminée"
@@ -74,9 +76,14 @@ class Avancement:
         with self._verrou:
             self._en_cours = dict(offre)
 
-    def faite(self, offre: dict, resultat: str) -> None:
+    def faite(self, offre: dict, resultat: str, cause: str | None = None) -> None:
+        """Une offre faite ; un résultat « non vérifiable » porte sa cause (EXE-233),
+        vide si la lecture n'en a pas dit. Les autres résultats n'en ont pas."""
+        fait = {**offre, "resultat": resultat}
+        if resultat == NON_VERIFIABLE:
+            fait["cause"] = cause
         with self._verrou:
-            self._verifiees.insert(0, {**offre, "resultat": resultat})
+            self._verifiees.insert(0, fait)
             self._faites += 1
             self._en_cours = None
 

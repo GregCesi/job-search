@@ -16,6 +16,8 @@ export interface OffreVerification {
   titre: string | null
   entreprise: string | null
   resultat?: string
+  // Cause d'un « non vérifiable », rendue par l'API (EXE-233) ; absente sinon.
+  cause?: string | null
 }
 
 export interface CompositionVerification {
