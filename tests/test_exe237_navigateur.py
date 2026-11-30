@@ -11,10 +11,12 @@ ou n'écrit sous data/.
 
 import sqlite3
 
+import pytest
 from playwright.sync_api import expect
 
 from tests import test_exe202_navigateur as nav
-from tests.test_exe185_cv_profil_affichage import REF_CV_HTML_EN, REF_CV_HTML_FR
+from tests.test_exe183_cv_anglais import REF_CV_HTML_EN
+from tests.test_exe185_cv_profil_affichage import REF_CV_HTML_FR
 from tests.test_exe207_navigateur import cv_fixture_paths  # noqa: F401
 
 navigateur_env = nav.navigateur_env
@@ -29,6 +31,13 @@ TITRE_DEFAUT = "Titre par défaut EXE237"
 CASE_DEFAUT = "Utiliser ce titre pour les prochains CV"
 PHRASE_PROFIL = "Titre réécrit d'après ton profil."
 PHRASE_MAIN = "Titre modifié à la main."
+
+
+@pytest.fixture
+def cv_refs(cv_fixture_paths, tmp_path):  # noqa: F811
+    """CV de référence de `cv_fixture_paths`, l'anglais remplacé par celui
+    d'EXE-183, qui porte le bloc contact qu'exige la reconstruction anglaise."""
+    (tmp_path / "cv_reference_en.html").write_text(REF_CV_HTML_EN, encoding="utf-8")
 
 
 def _insert_cv(db_path, offer_id, *, en_html, titre_en, origine):
@@ -103,7 +112,7 @@ def _enregistrer(overlay, titre):
 
 
 class TestCriteres1a6Et8Et10AvecVersionAnglaise:
-    def test_titre_par_langue(self, page, front_url, db_path, cv_fixture_paths):  # noqa: F811
+    def test_titre_par_langue(self, page, front_url, db_path, cv_refs):
         nav._insert_offer(db_path, 7371)
         _insert_cv(
             db_path, 7371, en_html=REF_CV_HTML_EN, titre_en=TITRE_EN, origine="profil"
@@ -164,7 +173,7 @@ class TestCriteres1a6Et8Et10AvecVersionAnglaise:
 
 
 class TestCriteres7Et9Et10SansVersionAnglaise:
-    def test_sans_bascule_ni_phrase(self, page, front_url, db_path, cv_fixture_paths):  # noqa: F811
+    def test_sans_bascule_ni_phrase(self, page, front_url, db_path, cv_refs):
         nav._insert_offer(db_path, 7372)
         _insert_cv(db_path, 7372, en_html=None, titre_en=None, origine=None)
         page.goto(f"{front_url}/offers/7372")
