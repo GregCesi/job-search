@@ -589,6 +589,8 @@ CHAMPS_LIGNE = [
     "motif",
     "reference_fr",
     "reference_en",
+    "duree_s",
+    "cause",
 ]
 
 

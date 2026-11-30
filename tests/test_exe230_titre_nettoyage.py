@@ -279,6 +279,8 @@ class TestCritere11TitreParDefautDevant:
 
 
 class TestCritere12PasDAppelAuModeleDeTitre:
-    def test_zero_appel(self, db_path, appels_titre):
+    # EXE-236 (H4, cas 1) : la génération appelle désormais le modèle de titre, une
+    # fois ; ici l'appel échoue et le CV porte le titre nettoyé.
+    def test_un_appel(self, db_path, appels_titre):
         _titre_du_cv(db_path, "Junior IT Support - Business Services - Brussels")
-        assert appels_titre == []
+        assert len(appels_titre) == 1
