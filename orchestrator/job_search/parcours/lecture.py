@@ -98,6 +98,14 @@ def depart_possible(depart: Depart) -> bool:
     return bool(depart.url)
 
 
+def depart_avec_lien(depart: Depart, lien: str | None) -> Depart:
+    """Le lien donné à la main devient le point de départ d'une offre qui n'en a
+    pas (EXE-235) ; il ne remplace jamais l'adresse d'une offre qui en a une."""
+    if lien and not depart_possible(depart):
+        return replace(depart, url=lien)
+    return depart
+
+
 @dataclass
 class Parcours:
     maillons: list[dict]

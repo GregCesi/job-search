@@ -133,18 +133,8 @@
               <p v-if="gesteSuiteError" class="text-red-600">{{ gesteSuiteError }}</p>
             </div>
 
-            <!-- Historique de la candidature (EXE-198, critère 14) : trié par
-                 l'API, jamais retrié ici — une ligne par geste non annulé. -->
-            <div v-if="offer.historique.length" class="rounded-lg border border-gray-200 bg-white px-4 py-3 space-y-1.5 flex-shrink-0 text-xs">
-              <p class="font-medium text-gray-500">Historique</p>
-              <ul class="space-y-1">
-                <li v-for="(h, idx) in offer.historique" :key="idx" class="flex items-start gap-2 text-gray-600">
-                  <span class="text-gray-400 shrink-0 w-20">{{ formatDateFr(h.effet_at) }}</span>
-                  <span class="font-medium shrink-0">{{ h.libelle }}</span>
-                  <span v-if="h.motif" class="text-gray-400 truncate">{{ h.motif }}</span>
-                </li>
-              </ul>
-            </div>
+            <HistoriqueCandidature :historique="offer.historique" />
+            <LienALaMain :offer-id="offer.id" />
 
             <!-- Vérification d'expiration (EXE-76/77/78) — tag/date/checks pour
                  toute offre expirée ; URL employeur réservée aux retenues -->

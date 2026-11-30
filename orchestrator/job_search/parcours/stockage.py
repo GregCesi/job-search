@@ -10,7 +10,13 @@ import json
 import sqlite3
 from dataclasses import dataclass
 
-from orchestrator.job_search.parcours.lecture import Depart, Parcours, depart_possible
+from orchestrator.job_search.parcours.lecture import (
+    Depart,
+    Parcours,
+    depart_avec_lien,
+    depart_possible,
+)
+from orchestrator.job_search.storage import liens_a_la_main
 
 
 @dataclass(frozen=True)
@@ -20,13 +26,23 @@ class ParcoursLu:
     verifiee_le: str | None = None
 
 
-def lire_depart(conn: sqlite3.Connection, offer_id: int) -> Depart | None:
+def lire_adresse(conn: sqlite3.Connection, offer_id: int) -> Depart | None:
+    """Le point de départ venu de l'offre seule, sans lien donné à la main."""
     row = conn.execute(
         "SELECT source, source_id, url FROM offers WHERE id = ?", (offer_id,)
     ).fetchone()
     if row is None:
         return None
     return Depart(source=row[0] or "", source_id=row[1] or "", url=row[2] or None)
+
+
+def lire_depart(conn: sqlite3.Connection, offer_id: int) -> Depart | None:
+    """Le point de départ de l'offre : son adresse, ou, pour une offre qui n'en a
+    pas, le lien qui lui a été donné à la main (EXE-235)."""
+    depart = lire_adresse(conn, offer_id)
+    if depart is None:
+        return None
+    return depart_avec_lien(depart, liens_a_la_main.lien(conn, offer_id))
 
 
 def lire(conn: sqlite3.Connection, offer_id: int) -> ParcoursLu | None:
@@ -60,19 +76,25 @@ def lire(conn: sqlite3.Connection, offer_id: int) -> ParcoursLu | None:
 def avec_lien(
     conn: sqlite3.Connection, ids: list[int], employeur: bool = True
 ) -> list[int]:
-    """Les offres de `ids`, dans leur ordre, qui ont un point de départ, ou, avec
-    `employeur`, une URL employeur saisie à la main (EXE-233). Une offre sans
-    aucun lien n'a rien à lire."""
+    """Les offres de `ids`, dans leur ordre, qui ont un point de départ, lien donné
+    à la main compris (EXE-235), ou, avec `employeur`, une URL employeur saisie à
+    la main (EXE-233). Une offre sans aucun lien n'a rien à lire."""
     if not ids:
         return []
     marques = ",".join("?" for _ in ids)
+    donnes = liens_a_la_main.liens(conn, list(ids))
     gardees = {
         r[0]
         for r in conn.execute(
             f"SELECT id, source, source_id, url FROM offers WHERE id IN ({marques})",
             list(ids),
         ).fetchall()
-        if depart_possible(Depart(source=r[1] or "", source_id=r[2] or "", url=r[3]))
+        if depart_possible(
+            depart_avec_lien(
+                Depart(source=r[1] or "", source_id=r[2] or "", url=r[3]),
+                donnes.get(r[0]),
+            )
+        )
     }
     if employeur:
         gardees |= {

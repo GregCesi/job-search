@@ -20,6 +20,7 @@ from .fiche import router as fiche_router
 from .lettre import router as lettre_router
 from .lettre_en import router as lettre_en_router
 from .lettre_reprise import router as lettre_reprise_router
+from .lien_a_la_main import router as lien_a_la_main_router
 from .mail import router as mail_router
 from .offers import router as offers_router
 from .pieces import router as pieces_router
@@ -78,6 +79,7 @@ app.include_router(a_postuler_router)
 app.include_router(sorties_router)
 app.include_router(verification_router)
 app.include_router(a_la_main_router)
+app.include_router(lien_a_la_main_router)
 
 
 @app.get("/health")

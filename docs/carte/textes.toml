@@ -76,8 +76,10 @@ fichiers = [
   "api/expiration.py",
   "api/verification.py",
   "api/a_la_main.py",
+  "api/lien_a_la_main.py",
   "orchestrator/job_search/storage/offers.py",
   "orchestrator/job_search/storage/a_la_main.py",
+  "orchestrator/job_search/storage/liens_a_la_main.py",
   "orchestrator/job_search/expiration/service.py",
   "orchestrator/job_search/expiration/fin_de_run.py",
   "orchestrator/job_search/expiration/avancement.py",
@@ -85,6 +87,7 @@ fichiers = [
   "orchestrator/job_search/parcours/adresses.py",
   "orchestrator/job_search/parcours/essais.py",
   "orchestrator/job_search/parcours/lecture.py",
+  "orchestrator/job_search/parcours/lien_a_la_main.py",
   "orchestrator/job_search/parcours/ouverture.py",
   "orchestrator/job_search/parcours/reseau.py",
   "orchestrator/job_search/parcours/service.py",
@@ -278,10 +281,12 @@ fichiers = [
 "web/app/components/CvPdfBoutons.vue" = "Affiche les boutons de téléchargement du PDF du CV, en français et en anglais quand le CV a sa version anglaise."
 "web/app/components/CvProfilBascule.vue" = "Affiche la bascule de profil du CV et met en évidence le profil rendu par l'API."
 "web/app/components/ExportPopover.vue" = "Affiche le formulaire d'export des offres filtrées et copie le texte rendu par l'API dans le presse-papiers."
+"web/app/components/HistoriqueCandidature.vue" = "Affiche dans la page d'une offre l'historique de sa candidature, un geste par ligne, dans l'ordre rendu par l'API."
 "web/app/components/FiltersPanel.vue" = "Affiche les filtres de la liste des offres : recherche de texte, catégorie, télétravail et source."
 "web/app/components/LettreAnglaise.vue" = "Affiche la version anglaise de la lettre : son bouton Générer ou Régénérer, la bascule FR/EN, son éditeur et son PDF."
 "web/app/components/LettreApercuLangue.vue" = "Affiche la bascule FR/EN de l'aperçu plein écran de la lettre et rend la mise en page anglaise servie par l'API."
 "web/app/components/LettreReprise.vue" = "Affiche mes lettres marquées Prêtes sur d'autres offres et copie celle que je choisis sur la lettre de l'offre courante."
+"web/app/components/LienALaMain.vue" = "Affiche dans la page d'une offre sans adresse le champ « Lien de l'annonce », quand l'API le permet, et envoie le lien donné à l'API."
 "web/app/components/NotificationsPanel.vue" = "Affiche l'historique des notifications de la séance ; une ligne ouvre ce qu'ouvre la notification dont elle vient."
 "web/app/components/NotificationToast.vue" = "Affiche une notification en toast et la retire après un délai, sauf pendant que la souris est dessus."
 "web/app/components/OfferDetail.vue" = "Affiche le détail d'une offre dans un panneau latéral, au-dessus de la liste des offres."

@@ -258,6 +258,12 @@ def init_db(conn: sqlite3.Connection) -> None:
             verdict   TEXT NOT NULL,  -- ouverte|fermée, dit à la main (EXE-228)
             pose_le   TEXT NOT NULL
         );
+
+        CREATE TABLE IF NOT EXISTS liens_a_la_main (
+            offer_id  INTEGER PRIMARY KEY REFERENCES offers(id),
+            url       TEXT NOT NULL,  -- lien donné à une offre sans adresse (EXE-235)
+            donne_le  TEXT NOT NULL
+        );
     """)
     migrate_offers_schema(conn)
     migrate_legacy_extraction_failures(conn)

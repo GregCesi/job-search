@@ -154,6 +154,7 @@ def a_postuler_offre(offer_id: int) -> dict:
                     "groupe": li.groupe,
                     "motif": None,
                     "meme_offre_que": None,
+                    "marques": li.marques,
                 }
     if offer_id not in classement.motifs:
         raise HTTPException(status_code=404, detail="Offre introuvable")
@@ -165,4 +166,5 @@ def a_postuler_offre(offer_id: int) -> dict:
         "groupe": None,
         "motif": classement.motifs[offer_id],
         "meme_offre_que": classement.meme_offre_que.get(offer_id),
+        "marques": [],
     }

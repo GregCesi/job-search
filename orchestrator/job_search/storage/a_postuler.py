@@ -12,8 +12,14 @@ from orchestrator.job_search.a_postuler.calcul import OffreLue
 from orchestrator.job_search.a_postuler.lieu import ParcoursFile
 from orchestrator.job_search.a_postuler.sorties import Entrees, Verification
 from orchestrator.job_search.parcours.a_la_main import Verdict, fermeture_constatee
-from orchestrator.job_search.parcours.lecture import INCONNUE, Depart, depart_possible
+from orchestrator.job_search.parcours.lecture import (
+    INCONNUE,
+    Depart,
+    depart_avec_lien,
+    depart_possible,
+)
 from orchestrator.job_search.parcours.ouverture import FERMEE, OUVERTE
+from orchestrator.job_search.storage import liens_a_la_main
 from orchestrator.job_search.storage.a_la_main import en_vigueur_maintenant
 from orchestrator.job_search.storage.remises import remises
 from orchestrator.job_search.suivi import storage as suivi_storage
@@ -63,7 +69,9 @@ def cles_comparaison(conn: sqlite3.Connection) -> dict[int, str]:
 def parcours_des_offres(conn: sqlite3.Connection) -> dict[int, ParcoursFile]:
     """Ce que les files lisent du parcours de chaque offre (EXE-220) : lu ou non,
     point de départ, lieu réel, fin, date de mise en ligne et de vérification,
-    ouverture de la dernière lecture (EXE-226)."""
+    ouverture de la dernière lecture (EXE-226). Un lien donné à la main à une
+    offre sans adresse lui donne son point de départ (EXE-235)."""
+    donnes = liens_a_la_main.liens(conn)
     rows = conn.execute(
         "SELECT o.id, o.source, o.source_id, o.url, p.offer_id, p.lieu_reel, "
         "p.code_postal, p.provinces_json, p.fin_forme, p.fin_adresse, "
@@ -74,7 +82,10 @@ def parcours_des_offres(conn: sqlite3.Connection) -> dict[int, ParcoursFile]:
         r[0]: ParcoursFile(
             lu=r[4] is not None,
             adresse=depart_possible(
-                Depart(source=r[1] or "", source_id=r[2] or "", url=r[3] or None)
+                depart_avec_lien(
+                    Depart(source=r[1] or "", source_id=r[2] or "", url=r[3] or None),
+                    donnes.get(r[0]),
+                )
             ),
             lieu_reel=r[5],
             code_postal=r[6],
