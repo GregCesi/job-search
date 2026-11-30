@@ -6,7 +6,8 @@ Pour chaque candidature envoyée dont le CV a été généré le jour de --depui
 après, dans l'ordre de génération, demande au modèle de titre (cv/titre_modele.py)
 le titre qu'il aurait écrit, et le met à côté de celui que le CV envoyé affiche.
 Les exemples donnés au modèle sont les 20 candidatures envoyées les plus récentes
-dont le CV a été généré strictement avant.
+dont le CV a été généré strictement avant. Chaque appel suit le délai de la
+génération (CV_TITRE_DELAI_S comprise) et garde sa durée et sa cause (EXE-236).
 
 Il n'écrit rien dans la base (ouverte en lecture seule) ni dans un CV : il écrit
 une page HTML et un fichier JSON sous data/rejeux/, et un run MLflow sous
@@ -20,6 +21,7 @@ import asyncio
 import html as html_lib
 import json
 import re
+import statistics
 import sys
 import time
 from dataclasses import asdict, dataclass
@@ -31,10 +33,9 @@ from orchestrator.job_search.cv import stockage
 from orchestrator.job_search.cv import titre_modele as modele
 from orchestrator.job_search.cv.skills import extract_lead_text
 from orchestrator.job_search.cv.titre import mots_lieu, nettoyer_titre, titre_affiche
+from orchestrator.job_search.cv.titre_generation import lire_envoyees, technos_core
 from orchestrator.job_search.matching.profile import load_profile
 from orchestrator.job_search.paths import REPO_ROOT
-from orchestrator.job_search.suivi import etats
-from orchestrator.job_search.suivi import storage as suivi_storage
 from orchestrator.job_search.tracking.mlflow_tracking import RunTracker
 
 REJEUX_DIR = REPO_ROOT / "data" / "rejeux"
@@ -71,6 +72,8 @@ class Ligne:
     motif: str | None
     reference_fr: str
     reference_en: str
+    duree_s: float
+    cause: str
 
 
 def _date_valide(valeur: str | None) -> bool:
@@ -85,18 +88,13 @@ def _date_valide(valeur: str | None) -> bool:
 
 def _candidature(row) -> Candidature:
     faits = json.loads(row["extracted_facts_json"] or "{}")
-    technos = [
-        t.get("name", "")
-        for t in faits.get("techs_required") or []
-        if isinstance(t, dict) and t.get("importance") == "core"
-    ]
     return Candidature(
         offre_id=row["id"],
         intitule=row["title"] or "",
         entreprise=row["company"],
         lieu=row["location"],
         famille=faits.get("domain"),
-        technos_core=[t for t in technos if t],
+        technos_core=technos_core(faits),
         profil=extract_lead_text(row["html"]),
         cv_at=row["created_at"],
         reference_fr=titre_affiche(row["html"]) or SANS_TITRE,
@@ -109,15 +107,7 @@ def lire_candidatures(db_path: Path) -> list[Candidature]:
     dans l'ordre de génération de leur CV."""
     conn = stockage.ouvrir_lecture(db_path)
     try:
-        historiques = suivi_storage.historique_map(conn)
-        envoyees = [
-            offer_id
-            for offer_id, hist in historiques.items()
-            if any(
-                e.geste == etats.MARQUER_ENVOYEE and e.annule_at is None for e in hist
-            )
-        ]
-        rows = stockage.lire_cvs(conn, envoyees)
+        rows = lire_envoyees(conn)
     finally:
         conn.close()
     return sorted((_candidature(r) for r in rows), key=lambda c: (c.cv_at, c.offre_id))
@@ -148,13 +138,11 @@ async def _rejouer_une(
         profil=c.profil,
         exemples=exemples_pour(c, toutes),
     )
-    cout = 0.0
-    try:
-        sortie, cout = await modele.appeler(demande)
-    except Exception:  # noqa: BLE001 — l'échec est une donnée : la ligne passe au plancher
+    appel = await modele.demander(demande)
+    if appel.cause:
         titres = modele.plancher(nettoye, modele.MOTIF_ECHEC)
     else:
-        titres = modele.lire_titres(sortie, c.entreprise, nettoye)
+        titres = modele.lire_titres(appel.sortie, c.entreprise, nettoye)
     ligne = Ligne(
         offre_id=c.offre_id,
         entreprise=c.entreprise or "",
@@ -166,8 +154,10 @@ async def _rejouer_une(
         motif=titres.motif,
         reference_fr=c.reference_fr,
         reference_en=c.reference_en or SANS_TITRE,
+        duree_s=round(appel.duree_s, 3),
+        cause=appel.cause,
     )
-    return ligne, cout
+    return ligne, appel.cout_usd
 
 
 async def _rejouer(
@@ -202,7 +192,14 @@ def entete(depuis: str, lignes: list[Ligne], cout: float, duree: float) -> dict:
         ),
         "cout_usd": round(cout, 6),
         "duree_s": round(duree, 3),
+        "nb_delai_depasse": sum(1 for x in lignes if x.cause == modele.CAUSE_DELAI),
+        "duree_mediane_s": _mediane([x.duree_s for x in lignes if not x.cause]),
     }
+
+
+def _mediane(durees: list[float]) -> float | None:
+    """Durée médiane des appels qui ont répondu ; `None` si aucun n'a répondu."""
+    return round(statistics.median(durees), 3) if durees else None
 
 
 _COLONNES = [
@@ -216,6 +213,8 @@ _COLONNES = [
     ("motif", "Motif"),
     ("reference_fr", "Ton titre (FR)"),
     ("reference_en", "Ton titre (EN)"),
+    ("duree_s", "Durée (s)"),
+    ("cause", "Cause"),
 ]
 
 
@@ -233,6 +232,11 @@ def page_html(tete: dict, lignes: list[Ligne]) -> str:
         ("Identiques en anglais", tete["identiques_en"]),
         ("Coût total", f"{tete['cout_usd']:.4f} $"),
         ("Durée totale", f"{tete['duree_s']:.1f} s"),
+        ("Appels au délai dépassé", tete["nb_delai_depasse"]),
+        (
+            "Durée médiane des appels qui ont répondu",
+            SANS_TITRE if tete["duree_mediane_s"] is None else tete["duree_mediane_s"],
+        ),
     ]
     tete_html = "".join(f"<li>{_e(k)} : {_e(v)}</li>" for k, v in resume)
     entetes = "".join(f"<th>{_e(lib)}</th>" for _, lib in _COLONNES)

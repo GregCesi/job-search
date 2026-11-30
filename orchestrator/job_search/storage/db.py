@@ -472,6 +472,18 @@ def migrate_cvs_schema(conn: sqlite3.Connection) -> None:
     ):
         if col not in existing:
             conn.execute(f"ALTER TABLE cvs ADD COLUMN {col} TEXT")
+    # EXE-236 : titre anglais enregistré à part, origine du titre, motif et cause
+    # d'un titre au plancher, durée et coût de l'appel du modèle de titre.
+    for col, col_type in (
+        ("titre_en", "TEXT"),
+        ("titre_origine", "TEXT"),
+        ("titre_motif", "TEXT"),
+        ("titre_cause", "TEXT"),
+        ("titre_duree_s", "REAL"),
+        ("titre_cout_usd", "REAL"),
+    ):
+        if col not in existing:
+            _ajouter_colonne(conn, "cvs", col, col_type)
     conn.commit()
 
 

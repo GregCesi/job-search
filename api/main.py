@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from orchestrator.job_search.cv.stockage import remettre_titres_d_accord
 from orchestrator.job_search.storage.db import init_db
 
 from .a_la_main import router as a_la_main_router
@@ -34,10 +35,13 @@ def _migrate_db() -> None:
     """Crée les tables manquantes et ajoute les colonnes manquantes (idempotent) —
     la même fonction que le pipeline, pour que l'API n'attende plus un run
     orchestrator avant de pouvoir servir `cvs` / `cv_corrections` (EXE-63 critères 7-8).
+    Puis remet d'accord les titres enregistrés des CV avec ceux qu'ils affichent
+    (EXE-236, critère 14), sans toucher un HTML.
     """
     conn = get_conn()
     try:
         init_db(conn)
+        remettre_titres_d_accord(conn)
     finally:
         conn.close()
 

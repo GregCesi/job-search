@@ -1,23 +1,27 @@
-"""Modèle de titre du CV (EXE-230) : un appel à Haiku par candidature rejouée.
+"""Modèle de titre du CV (EXE-230, EXE-236) : un appel à Haiku par titre demandé.
 
-Il ne part que de la commande de rejeu lancée à la main (cv/rejeu_titres.py) :
-jamais de la génération d'un CV, du geste de retenir, d'un changement de titre,
-d'un rescore ni d'un démarrage de l'API. Son titre n'est écrit ni dans un CV ni
-dans la base. Un appel par candidature, sans outil, sortie json_schema, délai de
-60 secondes, jamais relancé (fiche EXE-230, H5).
+Il part de la génération d'un CV (cv/titre_generation.py, appelé par run_cv) et de
+la commande de rejeu lancée à la main (cv/rejeu_titres.py) : jamais d'un changement
+de titre, d'une correction, d'un changement de profil, de la version anglaise, d'un
+rescore ni d'un démarrage de l'API. Un appel par titre, sans outil, sortie
+json_schema, délai de 120 secondes réglable par CV_TITRE_DELAI_S, jamais relancé.
 """
 
 from __future__ import annotations
 
 import asyncio
 import json
+import os
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
 from claude_agent_sdk import ClaudeAgentOptions, ResultMessage, query
 
 MODELE = "haiku"
-TIMEOUT_S = 60
+TIMEOUT_S = 120
+DELAI_ENV = "CV_TITRE_DELAI_S"
+CAUSE_DELAI = "délai dépassé"
 LONGUEUR_MAX = 70
 BASES = ("offre", "profil")
 PLANCHER = "plancher"
@@ -77,6 +81,17 @@ class Exemple:
 
 
 @dataclass(frozen=True)
+class Appel:
+    """Un appel au modèle : sa sortie, son coût, sa durée, et sa cause d'échec
+    (« délai dépassé », « erreur : » suivi du message, ou vide s'il a répondu)."""
+
+    sortie: object
+    cout_usd: float
+    duree_s: float
+    cause: str
+
+
+@dataclass(frozen=True)
 class Titres:
     titre_fr: str
     titre_en: str
@@ -120,9 +135,16 @@ def construire_demande(
     return "\n".join(lignes) + "\n"
 
 
+def delai() -> float:
+    """Délai d'un appel, en secondes : CV_TITRE_DELAI_S si elle est posée, lue à
+    chaque appel, sinon TIMEOUT_S."""
+    valeur = os.environ.get(DELAI_ENV, "").strip()
+    return float(valeur) if valeur else float(TIMEOUT_S)
+
+
 async def appeler(demande: str) -> tuple[object, float]:
     """(sortie du modèle, coût en dollars). Lève si l'appel échoue, rend une erreur
-    ou ne répond pas dans `TIMEOUT_S` : l'appelant n'en refait aucun."""
+    ou ne répond pas dans le délai : l'appelant n'en refait aucun."""
     TITRE_CWD.mkdir(parents=True, exist_ok=True)
     options = ClaudeAgentOptions(
         tools=_TOOLS,
@@ -142,11 +164,12 @@ async def appeler(demande: str) -> tuple[object, float]:
             if isinstance(msg, ResultMessage):
                 result = msg
 
-    await asyncio.wait_for(_consume(), timeout=TIMEOUT_S)
+    await asyncio.wait_for(_consume(), timeout=delai())
     if result is None:
         raise RuntimeError("aucun ResultMessage reçu du SDK")
     if result.is_error:
-        raise RuntimeError(f"SDK en erreur ({result.subtype})")
+        detail = f" : {result.result[:300]}" if result.result else ""
+        raise RuntimeError(f"SDK en erreur ({result.subtype}){detail}")
     sortie = result.structured_output
     if sortie is None and result.result:
         try:
@@ -154,6 +177,19 @@ async def appeler(demande: str) -> tuple[object, float]:
         except ValueError:
             sortie = None
     return sortie, float(result.total_cost_usd or 0.0)
+
+
+async def demander(demande: str) -> Appel:
+    """Un appel, jamais relancé, mesuré : un échec ne lève pas, il rend sa cause."""
+    debut = time.monotonic()
+    try:
+        sortie, cout = await appeler(demande)
+    except TimeoutError:
+        return Appel(None, 0.0, time.monotonic() - debut, CAUSE_DELAI)
+    except Exception as exc:  # noqa: BLE001 — l'échec est une donnée
+        message = str(exc) or type(exc).__name__
+        return Appel(None, 0.0, time.monotonic() - debut, f"erreur : {message}")
+    return Appel(sortie, cout, time.monotonic() - debut, "")
 
 
 def plancher(titre_nettoye: str, motif: str) -> Titres:

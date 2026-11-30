@@ -179,6 +179,7 @@ fichiers = [
   "orchestrator/job_search/cv/skills.py",
   "orchestrator/job_search/cv/stockage.py",
   "orchestrator/job_search/cv/titre.py",
+  "orchestrator/job_search/cv/titre_generation.py",
   "orchestrator/job_search/cv/titre_modele.py",
   "orchestrator/job_search/cv/translation_en.py",
 ]

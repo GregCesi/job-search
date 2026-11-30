@@ -10,6 +10,7 @@ import asyncio
 import json
 import sqlite3
 from datetime import datetime, timezone
+from typing import Literal
 
 from claude_agent_sdk import (
     AssistantMessage,
@@ -40,7 +41,7 @@ from orchestrator.job_search.cv.skills import (
     generate_cv_html,
     parse_reference_block,
 )
-from orchestrator.job_search.cv.titre import mots_lieu, nettoyer_titre
+from orchestrator.job_search.cv.titre_generation import ORIGINE_MANUEL, titrer
 from orchestrator.job_search.cv.translation_en import build_cv_html_en
 from orchestrator.job_search.matching.profile import load_profile
 from orchestrator.job_search.paths import (
@@ -102,6 +103,8 @@ def reset_pending(conn: sqlite3.Connection, offer_id: int) -> None:
             groupes_json=NULL, notions_json=NULL,
             seuil_utilise=NULL, session_id=NULL, cost_usd=NULL, prompt_text=NULL,
             error_message=NULL, en_html=NULL, en_error_message=NULL,
+            titre_en=NULL, titre_origine=NULL, titre_motif=NULL, titre_cause=NULL,
+            titre_duree_s=NULL, titre_cout_usd=NULL,
             created_at=excluded.created_at
         """,
         (offer_id, _now()),
@@ -133,6 +136,12 @@ def _build_en(
         ),
         None,
     )
+
+
+def _titre_en(row: sqlite3.Row) -> str:
+    """Titre du CV anglais : le titre anglais enregistré (EXE-236), sinon le
+    titre français, comme avant."""
+    return row["titre_en"] or row["titre"]
 
 
 def _parse_output(result: ResultMessage) -> dict:
@@ -202,15 +211,18 @@ async def run_cv(offer_id: int) -> None:
                 techs_required, profile, alias_table, covered, threshold
             )
 
-            titre_defaut = get_titre_defaut(conn)
-            # EXE-230 : le nettoyage retire le bruit certain de l'intitulé (lieu,
-            # entreprise, date, parenthèse, marque de genre) — aucun appel modèle.
-            title = titre_defaut or nettoyer_titre(
-                offer["title"] or "",
-                offer["company"],
-                offer["location"],
-                mots_lieu(profile),
+            # EXE-236 : titre par défaut, sinon un titre par langue écrit par le
+            # modèle de titre, sinon le titre nettoyé de l'intitulé (EXE-230).
+            titre = await titrer(
+                conn,
+                offer_id,
+                offer,
+                profile,
+                lead_fr,
+                cv_html_ref,
+                get_titre_defaut(conn),
             )
+            title = titre.titre_fr
             location = detect_location(offer["location"], profile)
 
             # EXE-63 critères 3-5 : une offre qui nomme des technos toutes déjà couvertes
@@ -297,7 +309,11 @@ async def run_cv(offer_id: int) -> None:
             produce_en = offer["ad_language"] == "en" or had_en_before
             if produce_en:
                 en_html, en_error_message = _build_en(
-                    title, location, final_groups, ref.notions, profil=cv_profil
+                    titre.titre_en,
+                    location,
+                    final_groups,
+                    ref.notions,
+                    profil=cv_profil,
                 )
             else:
                 en_html, en_error_message = None, None
@@ -309,7 +325,9 @@ async def run_cv(offer_id: int) -> None:
                     au_cv_json=?, demande_sans_y_etre_json=?, ajouts_permis_json=?,
                     groupes_json=?, notions_json=?,
                     seuil_utilise=?, session_id=?, cost_usd=?, prompt_text=?, error_message=NULL,
-                    en_html=?, en_error_message=?, profil=?, profil_motif=?
+                    en_html=?, en_error_message=?, profil=?, profil_motif=?,
+                    titre_en=?, titre_origine=?, titre_motif=?, titre_cause=?,
+                    titre_duree_s=?, titre_cout_usd=?
                 WHERE offer_id=?
                 """,
                 (
@@ -329,6 +347,12 @@ async def run_cv(offer_id: int) -> None:
                     en_error_message,
                     cv_profil,
                     cv_profil_motif,
+                    titre.titre_en,
+                    titre.origine,
+                    titre.motif,
+                    titre.cause,
+                    titre.duree_s,
+                    titre.cout_usd,
                     offer_id,
                 ),
             )
@@ -412,7 +436,7 @@ def apply_correction(
     # du ticket EXE-183) ; sinon elle reste absente, comme avant la correction.
     if row["en_html"]:
         en_html, en_error_message = _build_en(
-            row["titre"],
+            _titre_en(row),
             row["localisation"],
             outcome.groupes,
             outcome.notions,
@@ -450,11 +474,19 @@ def apply_correction(
     conn.commit()
 
 
-def set_titre(conn: sqlite3.Connection, offer_id: int, titre: str) -> str:
+def set_titre(
+    conn: sqlite3.Connection,
+    offer_id: int,
+    titre: str,
+    lang: Literal["fr", "en"] | None = None,
+) -> str:
     """Enregistre un titre choisi à la main pour le CV déjà généré d'une offre
-    (EXE-130), à la place du titre calculé depuis l'intitulé de l'offre.
-    Calcul 100% Python : aucun appel modèle. Une marque « Prête » (EXE-101)
-    est effacée : le contenu change, la validation humaine est à refaire.
+    (EXE-130). Sans `lang`, les deux langues le reçoivent, comme avant ; avec
+    `lang`, seule cette langue change (EXE-236, critères 2 à 5) : un titre anglais
+    s'enregistre même sans CV anglais, et servira à le produire. L'origine du
+    titre devient « manuel ». Calcul 100% Python : aucun appel modèle. Une marque
+    « Prête » (EXE-101) est effacée : le contenu change, la validation humaine
+    est à refaire.
     """
     init_db(conn)
     row = conn.execute("SELECT * FROM cvs WHERE offer_id = ?", (offer_id,)).fetchone()
@@ -463,6 +495,8 @@ def set_titre(conn: sqlite3.Connection, offer_id: int, titre: str) -> str:
     titre = titre.strip()
     if not titre:
         raise ValueError("le titre du CV ne peut pas être vide")
+    pour_fr = lang in (None, "fr")
+    pour_en = lang in (None, "en")
 
     groupes = _groupes_from_json(row["groupes_json"])
     notions = json.loads(row["notions_json"] or "[]")
@@ -476,23 +510,34 @@ def set_titre(conn: sqlite3.Connection, offer_id: int, titre: str) -> str:
     if not CV_REFERENCE_PATH.exists():
         raise FileNotFoundError(f"CV de référence manquant : {CV_REFERENCE_PATH}")
     cv_html_ref = CV_REFERENCE_PATH.read_text(encoding="utf-8")
-    html = generate_cv_html(
-        cv_html_ref, titre, row["localisation"], groupes, notions, lead_text=lead_fr
-    )
+    titre_fr = titre if pour_fr else row["titre"]
+    titre_en = titre if pour_en else row["titre_en"]
+    html = row["html"]
+    if pour_fr:
+        html = generate_cv_html(
+            cv_html_ref, titre, row["localisation"], groupes, notions, lead_text=lead_fr
+        )
 
-    # Un titre changé vaut pour les deux versions si l'anglais existe déjà
-    # (critère 20 du ticket EXE-183).
-    if row["en_html"]:
+    # Le CV anglais, s'il existe déjà, ne change que si sa langue est visée
+    # (critère 20 du ticket EXE-183, EXE-236 critère 2).
+    en_html, en_error_message = row["en_html"], row["en_error_message"]
+    if row["en_html"] and pour_en:
         en_html, en_error_message = _build_en(
             titre, row["localisation"], groupes, notions, profil=row_profil
         )
-    else:
-        en_html, en_error_message = None, None
 
     conn.execute(
-        "UPDATE cvs SET titre=?, html=?, marque_pret_at=NULL, en_html=?, "
-        "en_error_message=? WHERE offer_id=?",
-        (titre, html, en_html, en_error_message, offer_id),
+        "UPDATE cvs SET titre=?, titre_en=?, titre_origine=?, html=?, "
+        "marque_pret_at=NULL, en_html=?, en_error_message=? WHERE offer_id=?",
+        (
+            titre_fr,
+            titre_en,
+            ORIGINE_MANUEL,
+            html,
+            en_html,
+            en_error_message,
+            offer_id,
+        ),
     )
     conn.commit()
     return titre
@@ -513,7 +558,7 @@ def generate_cv_en(conn: sqlite3.Connection, offer_id: int) -> None:
     groupes = _groupes_from_json(row["groupes_json"])
     notions = json.loads(row["notions_json"] or "[]")
     en_html, en_error_message = _build_en(
-        row["titre"],
+        _titre_en(row),
         row["localisation"],
         groupes,
         notions,
@@ -619,7 +664,7 @@ def recalc_profile_after_fiche(conn: sqlite3.Connection, offer_id: int) -> None:
 
     if row["en_html"]:
         en_html, en_error_message = _build_en(
-            row["titre"], row["localisation"], groupes, notions, profil="claude"
+            _titre_en(row), row["localisation"], groupes, notions, profil="claude"
         )
     else:
         en_html, en_error_message = None, None
@@ -668,7 +713,7 @@ def set_profile_manual(conn: sqlite3.Connection, offer_id: int, profil: Profil) 
 
     if row["en_html"]:
         en_html, en_error_message = _build_en(
-            row["titre"], row["localisation"], groupes, notions, profil=profil
+            _titre_en(row), row["localisation"], groupes, notions, profil=profil
         )
     else:
         en_html, en_error_message = None, None

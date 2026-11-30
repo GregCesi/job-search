@@ -34,6 +34,7 @@ from orchestrator.job_search.cv.service import (
     set_titre,
     set_titre_defaut,
 )
+from orchestrator.job_search.cv.titre_generation import phrase as titre_phrase
 from orchestrator.job_search.pdf.coordonnees import (
     CoordonneesManquantesError,
     load_coordonnees,
@@ -77,6 +78,8 @@ class CvTitreIn(BaseModel):
 
     titre: str
     par_defaut: bool = False
+    # EXE-236 : « fr » ou « en » ne change que cette langue ; absent, les deux.
+    lang: Literal["fr", "en"] | None = None
 
 
 class TitreDefautIn(BaseModel):
@@ -99,6 +102,15 @@ def _row_to_cv(row) -> dict:
         "statut": row["statut"],
         "html": row["html"],
         "titre": row["titre"],
+        "titre_en": row["titre_en"],
+        "titre_origine": row["titre_origine"],
+        "titre_motif": row["titre_motif"],
+        "titre_cause": row["titre_cause"],
+        "titre_duree_s": row["titre_duree_s"],
+        "titre_cout_usd": row["titre_cout_usd"],
+        "titre_phrase": titre_phrase(
+            row["titre_origine"], row["titre_motif"], row["titre_cause"]
+        ),
         "localisation": row["localisation"],
         "au_cv": json.loads(row["au_cv_json"] or "[]"),
         "groupes": json.loads(row["groupes_json"] or "[]"),
@@ -213,7 +225,7 @@ def correct_cv_skill(offer_id: int, body: SkillCorrectionIn) -> dict:
 def put_cv_titre(offer_id: int, body: CvTitreIn) -> dict:
     with get_conn() as conn:
         try:
-            titre = set_titre(conn, offer_id, body.titre)
+            titre = set_titre(conn, offer_id, body.titre, body.lang)
         except CvNotReadyError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         except ValueError as exc:
