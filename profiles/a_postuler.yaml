@@ -305,6 +305,8 @@ parcours:
     - has been filled
     - n'existe pas ou plus
     - offer not found
+    # Site de candidature d'un employeur atteint par le bouton d'ictjob (EXE-234).
+    - pu trouver la référence de l'offre
   # Sites dont une page refusée au programme et au navigateur sans fenêtre se
   # relit avec une fenêtre visible (EXE-227, H3). Une page en est quand son hôte
   # est ce nom ou finit par un point suivi de ce nom ; « * » désigne tout site

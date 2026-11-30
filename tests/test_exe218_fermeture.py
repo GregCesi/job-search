@@ -376,7 +376,8 @@ class TestPageFinale:
         data = yaml.safe_load(
             (REPO / "profiles" / "a_postuler.yaml").read_text(encoding="utf-8")
         )
-        assert data["parcours"].get("phrases_fermeture") == PHRASES_H3
+        phrases = data["parcours"].get("phrases_fermeture")
+        assert all(phrase in phrases for phrase in PHRASES_H3)
 
     def test_critere_13_aucune_phrase_dans_le_code_de_la_verification(self):
         # Le code de la vérification : le parcours et l'expiration. Ailleurs,
