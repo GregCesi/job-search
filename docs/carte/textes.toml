@@ -281,6 +281,7 @@ fichiers = [
 "web/app/components/CandidateMenu.vue" = "Affiche le menu du candidat : ses vues, l'ajout d'une offre et le panneau des notifications."
 "web/app/components/CvPdfBoutons.vue" = "Affiche les boutons de téléchargement du PDF du CV, en français et en anglais quand le CV a sa version anglaise."
 "web/app/components/CvProfilBascule.vue" = "Affiche la bascule de profil du CV et met en évidence le profil rendu par l'API."
+"web/app/components/CvTitre.vue" = "Affiche le titre du CV de la langue regardée, l'envoie à l'API pour cette langue seule, et affiche la phrase d'origine du titre rendue par l'API."
 "web/app/components/ExportPopover.vue" = "Affiche le formulaire d'export des offres filtrées et copie le texte rendu par l'API dans le presse-papiers."
 "web/app/components/FiltersPanel.vue" = "Affiche les filtres de la liste des offres : recherche de texte, catégorie, télétravail et source."
 "web/app/components/LettreAnglaise.vue" = "Affiche la version anglaise de la lettre : son bouton Générer ou Régénérer, la bascule FR/EN, son éditeur et son PDF."

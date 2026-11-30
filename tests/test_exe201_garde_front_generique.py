@@ -142,15 +142,15 @@ EXCEPTIONS: dict[tuple[str, int], str] = {
     # pas gardé par `isRetenue`), ni la carte Lettre, ni la frise.
     (
         "pages/offers/[id].vue",
-        1271,
+        1249,
     ): "Visibilité de sections génériques de la page, pas des 4 catégories interdites.",
     (
         "pages/offers/[id].vue",
-        1709,
+        1686,
     ): "toggleCvPret : calcule le prochain état du marquage Prêt, pas un bouton de geste.",
     (
         "pages/offers/[id].vue",
-        1721,
+        1698,
     ): "toggleLettrePret : calcule le prochain état du marquage Prêt, pas un bouton de geste.",
 }
 

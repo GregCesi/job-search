@@ -161,6 +161,8 @@ export interface Cv {
   statut: CvStatut
   html: string | null
   titre: string | null
+  titre_en: string | null // EXE-236
+  titre_phrase: string | null // EXE-236 : d'où vient le titre, rendu par l'API
   localisation: string | null
   au_cv: string[]
   groupes: CvSkillGroup[]
