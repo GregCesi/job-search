@@ -27,8 +27,7 @@ def liens(conn: sqlite3.Connection, ids: list[int] | None = None) -> dict[int, s
     else:
         marques = ",".join("?" for _ in ids)
         rows = conn.execute(
-            "SELECT offer_id, url FROM liens_a_la_main "
-            f"WHERE offer_id IN ({marques})",
+            f"SELECT offer_id, url FROM liens_a_la_main WHERE offer_id IN ({marques})",
             list(ids),
         ).fetchall()
     return {r[0]: r[1] for r in rows}
