@@ -1,7 +1,8 @@
 """Lectures et écritures en base du parcours de candidature (EXE-217).
 
 Table `parcours`, à part de `offers` : ce que le parcours lit (lien, lieu réel,
-date de mise en ligne) ne réécrit jamais un champ de l'offre.
+date de mise en ligne, entreprise que nomme l'annonce EDITx) ne réécrit jamais
+un champ de l'offre.
 """
 
 from __future__ import annotations
@@ -49,7 +50,7 @@ def lire(conn: sqlite3.Connection, offer_id: int) -> ParcoursLu | None:
     row = conn.execute(
         "SELECT lu_le, maillons_json, fin_forme, fin_adresse, cle, lieu_reel, "
         "code_postal, provinces_json, en_ligne_depuis, ouverture, verifiee_le, "
-        "fermeture_json, cause FROM parcours WHERE offer_id = ?",
+        "fermeture_json, cause, entreprise_editx FROM parcours WHERE offer_id = ?",
         (offer_id,),
     ).fetchone()
     if row is None:
@@ -69,6 +70,7 @@ def lire(conn: sqlite3.Connection, offer_id: int) -> ParcoursLu | None:
             ouverture=row[9],
             fermeture=json.loads(row[11]) if row[11] else None,
             cause=row[12],
+            entreprise_editx=row[13],
         ),
     )
 
@@ -125,8 +127,9 @@ def ecrire(
         """
         INSERT INTO parcours (offer_id, lu_le, maillons_json, fin_forme, fin_adresse,
                               cle, lieu_reel, code_postal, provinces_json, en_ligne_depuis,
-                              ouverture, verifiee_le, fermeture_json, cause)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                              ouverture, verifiee_le, fermeture_json, cause,
+                              entreprise_editx)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(offer_id) DO UPDATE SET
             lu_le           = excluded.lu_le,
             maillons_json   = excluded.maillons_json,
@@ -140,7 +143,8 @@ def ecrire(
             ouverture       = excluded.ouverture,
             verifiee_le     = excluded.verifiee_le,
             fermeture_json  = excluded.fermeture_json,
-            cause           = excluded.cause
+            cause           = excluded.cause,
+            entreprise_editx = excluded.entreprise_editx
         """,
         (
             offer_id,
@@ -157,5 +161,15 @@ def ecrire(
             verifiee_le,
             json.dumps(p.fermeture, ensure_ascii=False) if p.fermeture else None,
             p.cause,
+            p.entreprise_editx,
         ),
     )
+
+
+def entreprise_editx(conn: sqlite3.Connection, offer_id: int) -> str | None:
+    """L'entreprise que nomme l'annonce EDITx à la dernière lecture du parcours
+    (EXE-238), ou None : jamais lu, lu avant EXE-238, ou annonce muette."""
+    row = conn.execute(
+        "SELECT entreprise_editx FROM parcours WHERE offer_id = ?", (offer_id,)
+    ).fetchone()
+    return row[0] if row is not None else None

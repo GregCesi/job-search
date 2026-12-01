@@ -245,7 +245,8 @@ def init_db(conn: sqlite3.Connection) -> None:
             ouverture        TEXT,           -- ouverte|fermée|non vérifiable (EXE-218)
             verifiee_le      TEXT,
             fermeture_json   TEXT,           -- JSON {signe, site, code, phrase}
-            cause            TEXT            -- cause d'un « non vérifiable » (EXE-232)
+            cause            TEXT,           -- cause d'un « non vérifiable » (EXE-232)
+            entreprise_editx TEXT            -- entreprise que nomme l'annonce EDITx (EXE-238)
         );
 
         CREATE TABLE IF NOT EXISTS remises (
@@ -324,11 +325,19 @@ def migrate_verdicts_schema(conn: sqlite3.Connection) -> None:
 
 def migrate_parcours_schema(conn: sqlite3.Connection) -> None:
     """EXE-218 : l'ouverture lue sur le parcours, sa date et le signe de
-    fermeture ; EXE-232 : la cause d'un « non vérifiable » — idempotent."""
+    fermeture ; EXE-232 : la cause d'un « non vérifiable » ; EXE-238 : l'entreprise
+    que nomme l'annonce EDITx — idempotent. Un parcours lu avant n'en a pas."""
     existing = {
         row[1] for row in conn.execute("PRAGMA table_info(parcours)").fetchall()
     }
-    for colonne in ("ouverture", "verifiee_le", "fermeture_json", "cause"):
+    colonnes = (
+        "ouverture",
+        "verifiee_le",
+        "fermeture_json",
+        "cause",
+        "entreprise_editx",
+    )
+    for colonne in colonnes:
         if colonne not in existing:
             conn.execute(f"ALTER TABLE parcours ADD COLUMN {colonne} TEXT")
     conn.commit()

@@ -118,15 +118,15 @@ def _pages(data: str, source_id: str = "AAA") -> dict:
     Sander du témoin d'EXE-218 répond 200."""
     pages = t218._pages_temoin()
     del pages[_eures("AAA")]
-    pages[_eures(source_id)] = t218._rep(_eures(source_id), t218._eures(t218.EDITX_20200))
+    pages[_eures(source_id)] = t218._rep(
+        _eures(source_id), t218._eures(t218.EDITX_20200)
+    )
     pages[EDITX_API] = t218._rep(EDITX_API, data)
     return pages
 
 
 def _talencia() -> str:
-    return _editx(
-        type_="email", action=MAIL, company={"label": "Talencia Consulting"}
-    )
+    return _editx(type_="email", action=MAIL, company={"label": "Talencia Consulting"})
 
 
 def _sander() -> str:
@@ -213,9 +213,7 @@ def _parcours_d_avant(conn, oid: int) -> None:
         (
             oid,
             "2026-11-01T08:00:00+00:00",
-            json.dumps(
-                [{"site": "editx.eu", "adresse": EDITX_API, "reponse": 200}]
-            ),
+            json.dumps([{"site": "editx.eu", "adresse": EDITX_API, "reponse": 200}]),
             ANNONCE_EDITX,
             "2026-11-01T08:00:00+00:00",
         ),
@@ -341,8 +339,9 @@ class TestBaseAncienne:
             conn.execute(_PARCOURS_D_AVANT)
             for oid in ids:
                 _parcours_d_avant(conn, oid)
-        import api.main as api_main
         from fastapi.testclient import TestClient
+
+        import api.main as api_main
 
         with TestClient(api_main.app) as c:
             for oid in ids:

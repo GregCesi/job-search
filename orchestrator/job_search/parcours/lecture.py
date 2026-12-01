@@ -116,6 +116,9 @@ class Parcours:
     code_postal: str | None = None
     provinces: list[str] = field(default_factory=list)
     en_ligne_depuis: str | None = None
+    # L'entreprise que nomme l'annonce EDITx (`company.label`, EXE-238) : elle ne
+    # sert qu'au nom des fichiers des pièces, jamais à l'offre.
+    entreprise_editx: str | None = None
     panne: bool = False
     ouverture: str | None = None
     fermeture: dict | None = None
@@ -293,6 +296,7 @@ class Course:
         self.lecteur = lecteur
         self.maillons: list[dict] = []
         self.editx: str | None = None
+        self.entreprise_editx: str | None = None
         self.panne = False
         self.lieux: dict = {}
         self.source_fermee: dict | None = None
@@ -476,6 +480,9 @@ class Course:
         if data.get("openToApply") is False:
             self._fermer_source(ouv.EDITX_FERMEE, site(lien), rep)
         self.editx_ouverte = data.get("openToApply") is True
+        company = data.get("company")
+        if isinstance(company, dict):
+            self.entreprise_editx = _texte(company.get("label"))
         areas = data.get("areas") if isinstance(data.get("areas"), list) else []
         self.lieux = {
             "lieu_reel": _texte(data.get("locality")),
@@ -526,6 +533,7 @@ class Course:
             fin_forme=forme,
             fin_adresse=adresse,
             cle=cle,
+            entreprise_editx=self.entreprise_editx,
             panne=self.panne,
             **self.lieux,
         )

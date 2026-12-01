@@ -478,10 +478,7 @@ class TestCritere13AucuneEntrepriseUtilisable:
         _insert_lettre_done(db_path, offer_id, _lettre_texte())
         response = api_lettre.get_lettre_pdf(offer_id)
         disposition = response.headers["content-disposition"]
-        assert (
-            'filename="Lettre_Gregoire_Marchand_Data_Engineer_Senior.pdf"'
-            in disposition
-        )
+        assert 'filename="Lettre_Gregoire_Marchand_EDITX_BV.pdf"' in disposition
 
 
 # ---------------------------------------------------------------------------

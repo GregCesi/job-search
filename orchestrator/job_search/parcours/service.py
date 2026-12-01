@@ -50,6 +50,7 @@ _CE_QUI_SE_GARDE = (
     "code_postal",
     "provinces",
     "en_ligne_depuis",
+    "entreprise_editx",
 )
 
 
