@@ -78,7 +78,7 @@ Trois appels LLM existent hors extraction à l'ingestion. Chacun part **uniqueme
 
 Chacun tourne dans sa propre table d'interaction, jamais mêlée à `offers` : `fiches_entreprise`, `cvs` (avec `cv_corrections`), et la table de la lettre. Les choix humains qu'elles stockent — tas des points, corrections de compétences, points retenus pour la lettre, texte relu — ne recalculent rien.
 
-**Lancement au geste de retenir (TCK-281, modifié par TCK-311 et EXE-212).** Retenir une offre est aussi une action explicite : ce geste lance le CV de l'offre, seul. La fiche entreprise part de « Préparer la fiche » (`POST /offers/{id}/fiche`), ou de « Générer la lettre » quand l'offre n'a pas de fiche (`api/lettre.py::create_lettre`). La lettre ne part que de mon geste « Générer la lettre », et attend la fin de la fiche si elle tourne encore. « Ne pas faire de lettre pour cette annonce » ne lance rien. Aucun appel de modèle ne s'ajoute aux trois existants. Les routes de chaque pièce restent la voie de relance à la main.
+**Lancement au geste de retenir (TCK-281, modifié par TCK-311 et EXE-212).** Retenir une offre est aussi une action explicite : ce geste lance le CV de l'offre, seul. La fiche entreprise part de « Préparer la fiche » (`POST /offers/{id}/fiche`), ou de « Générer la lettre » quand l'offre n'a pas de fiche (`api/lettre.py::create_lettre`). La lettre ne part que de mon geste « Générer la lettre », et attend la fin de la fiche si elle tourne encore. « Ne pas faire de lettre pour cette annonce » ne lance rien. Un seul appel de modèle s'ajoute aux trois existants : le titre du CV, décrit plus bas. Les routes de chaque pièce restent la voie de relance à la main.
 
 Ce qui ne change pas : rien ne part d'un changement de `profile.yaml`, d'un rescore, d'un démarrage de l'API ou d'une offre déjà retenue ; les tas des points et la marque « Prête » ne viennent que de Grégoire ; un choix de points fait à la main n'est jamais remplacé par celui du système.
 
@@ -87,6 +87,10 @@ _Écrit le 5 octobre 2026, TCK-281 : une candidature demandait trois lancements 
 _Modifié le 20 octobre 2026, TCK-311 : je ne veux pas de lettre pour toutes les annonces, et une candidature doit pouvoir partir avec le CV seul._
 
 _Modifié le 27 novembre 2026, TCK-391 : depuis EXE-212 (jet 60), retenir ne lance plus la fiche entreprise ; la lancer pour chaque offre retenue revenait à payer pour rien (TCK-389)._
+
+**Titre du CV (TCK-388, EXE-230, EXE-236).** La génération d'un CV demande son titre à un modèle à part (`cv/titre_modele.py`), une seule fois, en français et en anglais. Cet appel fait partie de la génération du CV : il part du même geste et écrit dans la même table `cvs`. Il ne part de rien d'autre : ni d'un titre changé à la main, ni d'une correction de compétence, ni d'un changement de profil du CV, ni de la version anglaise demandée après coup. Un titre par défaut enregistré le remplace, sans appel. Si le modèle ne répond pas dans le délai, ou si sa réponse est refusée, le CV sort avec l'intitulé nettoyé et garde la cause ; l'appel n'est jamais refait. La commande `rejeu_titres` fait les mêmes appels sur mes candidatures envoyées : elle ne part que de mon terminal et n'écrit rien en base.
+
+_Modifié le 1er décembre 2026, TCK-388 : le titre recopiait l'intitulé de l'offre et je le corrigeais à la main, sur 35 des 51 CV envoyés ; j'ai jugé bons les 21 titres du rejeu du 29 novembre._
 
 ## Exception encadrée — identification d'une offre ajoutée à la main sans titre (TCK-183)
 

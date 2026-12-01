@@ -8,14 +8,14 @@
 [execute]
 # Appels .execute( sous api/ et orchestrator/, hors fichiers de stockage
 # (dossier storage/ ou stockage/, fichier storage.py ou stockage.py).
-hors_stockage = 190
+hors_stockage = 189
 
 [taille]
 # Lignes par fichier .py, .vue et .ts sous api/, orchestrator/ et web/app/.
 seuil = 800
 
 [taille.exceptions]
-"web/app/pages/offers/[id].vue" = 2658
+"web/app/pages/offers/[id].vue" = 2592
 "orchestrator/job_search/lettre/boucle.py" = 1568
 "api/offers.py" = 1239
 "orchestrator/job_search/lettre/banc.py" = 930
@@ -37,7 +37,7 @@ seuil = 20
 "api/offers.py::_derive_score_breakdown" = 28
 "orchestrator/job_search/fiche/service.py::rechercher_entreprise" = 28
 "orchestrator/job_search/scoring/extractor.py::extract_facts" = 27
-"orchestrator/job_search/cv/service.py::run_cv" = 25
+"orchestrator/job_search/cv/service.py::run_cv" = 23
 "orchestrator/job_search/fiche/cascade.py::identify_employer" = 24
 "api/export.py::export_calibration" = 23
 "orchestrator/job_search/scoring/filters.py::apply_hard_filters" = 23
