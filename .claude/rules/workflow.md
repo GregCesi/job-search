@@ -127,6 +127,7 @@ son motif. Un compteur dit _ça n'avance pas_ ; un fait dit _pourquoi_.
 | Gate rouge, progrès constaté                      | Nouvelle boucle                                                                          | Rien                                         |
 | Première gate verte                               | Commit dans le worktree                                                                  | Rien                                         |
 | Tâche terminée                                    | Confrontation aux critères d'acceptation, un par un                                      | `Fait`. Journal : verdict |
+| Un ancien test passe au rouge à cause de ce que ta fiche demande | Tu le corriges, aux trois conditions de la section « Un ancien test devenu faux » | Verdict, section 3 : le test, la ligne, avant, après, le critère |
 
 ### L'interprétation étroite
 
@@ -141,6 +142,22 @@ jamais à défaire.
 **Toute interprétation retenue s'écrit**, dans le Journal, sous la forme
 littérale `lu X comme Y`. X est la formulation du ticket, citée. Y est ce que tu
 as fait.
+
+### Un ancien test devenu faux
+
+Un test qui existait avant ton tour et qui passe au rouge pendant ton travail dit l'une de deux choses. Soit ton code a cassé ce qu'il protège : le test a raison, et c'est ton code que tu reprends. Soit ta fiche demande justement ce qui le rend faux : le test décrit l'application d'avant, et le mettre à jour fait partie du travail demandé.
+
+Dans ce second cas tu corriges le test, même si ta fiche ne le nomme pas, quand les trois conditions tiennent.
+
+1. **Un critère de ta fiche exige ce qui rend le test faux, et tu le cites.** Si tu ne peux en citer aucun, le test a raison. Tu reprends ton code ; s'il ne peut pas tenir à la fois le test et ta fiche, `Arrêté`, avec le test et le fait.
+2. **Tu ne changes que l'affirmation devenue fausse**, pour qu'elle dise ce que ta fiche demande. Tu ne supprimes pas le test, tu ne le désactives pas (`skip`, `xfail`, mise en commentaire), tu ne l'affaiblis pas : une égalité ne devient pas une inégalité, un contenu vérifié ne devient pas une simple présence. Quand le test comptait une chose que ta fiche fait grossir, il se compare à la donnée réelle, pas à un nouveau nombre écrit en dur.
+3. **Tu le déclares dans la section 3 de ton verdict** : le fichier, la ligne, l'affirmation d'avant, celle d'après, et le critère cité. Une ligne par test corrigé.
+
+Ta fiche garde le dernier mot. Si elle interdit de modifier un test, nommé ou non, tu ne le modifies pas : s'il passe au rouge, `Arrêté`.
+
+Le lanceur relève de son côté, dans git, chaque fichier de test qui existait avant ton tour et que ton tour a modifié ou supprimé. Grégoire lit ce relevé avant de promouvoir le jet. Une correction que tu n'as pas déclarée s'y voit quand même, et elle compte comme un écart.
+
+_Écrit le 1er décembre 2026, TCK-401 : EXE-220, EXE-230 et EXE-236 se sont arrêtées en quatre jours sur un ancien test que leur fiche rendait faux sans l'avoir nommé. EXE-230 et EXE-236 ont été débloquées en autorisant la correction, au prix d'un tour et d'un jet de plus chacune. Décision de Grégoire le 1er décembre : l'agent corrige et déclare, et le relevé du lanceur se relit avant la promotion._
 
 ---
 
