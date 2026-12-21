@@ -48,6 +48,7 @@ def main() -> None:
     print(f"[reference] {result.n_skipped_non_relu} entrée(s) non relue(s) sautée(s)")
     print(result.report_text)
     print(f"[reference] rapport → {result.report_path}")
+    print(f"[reference] rapport HTML → {result.html_path}")
 
 
 if __name__ == "__main__":

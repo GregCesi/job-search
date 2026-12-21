@@ -1,0 +1,300 @@
+"""Rapport HTML du rejeu du jeu de référence (TCK-422).
+
+Une page autonome, sans script ni ressource externe : un bandeau de
+chiffres, les notes par champ sur le run, les types d'écart, puis une ligne
+par offre avec ses notes, l'attendu et la sortie côte à côte, le texte de
+l'offre et la réponse brute du modèle dépliables. Mise en page reprise du
+rapport d'évaluation du cours Claude Academy ; les notes sont calculées en
+Python contre l'annotation, sans modèle juge.
+"""
+
+from __future__ import annotations
+
+from collections import Counter
+from datetime import datetime, timezone
+from html import escape
+
+from orchestrator.job_search.reference.dataset import ReferenceEntry
+from orchestrator.job_search.reference.metrics import AggregateMetrics, OfferComparison
+from orchestrator.job_search.reference.notes import SEUIL_REUSSITE
+from orchestrator.job_search.sources.base import ExtractedFacts
+
+_LIBELLES = {
+    "technos": "Technos (F1)",
+    "importance": "Importance des technos trouvées",
+    "langues": "Langues exigées (F1)",
+    "seniorite": "Séniorité",
+    "domaine": "Domaine",
+    "role": "Niveau de rôle",
+}
+
+_CSS = """
+:root { --bg:#f4f5f7; --card:#fff; --ink:#1d2430; --muted:#6b7380; --line:#e3e6ea;
+  --head:#2b2f36; --ok:#1f9d55; --ok-bg:#e3f5ea; --mid:#b8740b; --mid-bg:#fcf1dc;
+  --bad:#cc3434; --bad-bg:#fbe3e3; --err:#7a7f87; --err-bg:#eceef1 }
+* { box-sizing:border-box }
+body { margin:0; background:var(--bg); color:var(--ink);
+  font:14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Helvetica, sans-serif }
+main { padding:36px 28px 60px }
+h1 { font-size:28px; margin:0 0 4px } h2 { font-size:18px; margin:28px 0 12px }
+.sub { color:var(--muted); margin-bottom:22px }
+.top { display:grid; grid-template-columns:repeat(6, 1fr) 2fr; gap:14px }
+.stat { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px 18px }
+.stat .l { color:var(--muted); font-size:13px; margin-bottom:6px }
+.stat .v { font-size:26px; font-weight:700 } .stat .v small { font-size:15px; color:var(--muted) }
+.bars { display:flex; gap:5px; align-items:flex-end; height:64px }
+.bar { flex:1; height:100%; display:flex; flex-direction:column; justify-content:flex-end;
+  align-items:center; position:relative; padding-bottom:16px }
+.fill { width:100%; border-radius:4px 4px 1px 1px; min-height:2px }
+.fill.ok { background:var(--ok) } .fill.mid { background:var(--mid) } .fill.bad { background:var(--bad) }
+.bn, .bl { font-size:11px; color:var(--muted) } .bl { position:absolute; bottom:0 }
+.wrap { background:var(--card); border:1px solid var(--line); border-radius:12px; overflow:hidden }
+table { border-collapse:collapse; width:100% }
+th { background:var(--head); color:#fff; text-align:left; font-weight:600; padding:10px 12px }
+td { padding:10px 12px; border-top:1px solid var(--line); vertical-align:top; overflow-wrap:anywhere }
+.offres > tbody > tr:nth-child(even) { background:#fafbfc }
+.champs td { padding:3px 6px; border:0; font-size:13px } .champs .k { color:var(--muted); white-space:nowrap }
+.badge { display:inline-block; min-width:42px; padding:4px 8px; border-radius:6px;
+  font-weight:700; text-align:center }
+.badge.ok, .chip.ok { color:var(--ok); background:var(--ok-bg) }
+.badge.mid, .chip.mid { color:var(--mid); background:var(--mid-bg) }
+.badge.bad, .chip.bad { color:var(--bad); background:var(--bad-bg) }
+.badge.err, .chip.err { color:var(--err); background:var(--err-bg) }
+.chip { display:inline-block; margin:0 4px 4px 0; padding:1px 7px; border-radius:10px; font-size:12px }
+.ko { color:var(--bad); font-weight:600 }
+.small { color:var(--muted); font-size:12px }
+details { margin-top:8px } summary { cursor:pointer; color:var(--muted); font-size:12px }
+pre { margin:6px 0 0; background:#f1f3f5; border:1px solid var(--line); border-radius:6px;
+  padding:10px; white-space:pre-wrap; font:12px/1.5 ui-monospace, Menlo, monospace;
+  max-height:320px; overflow:auto }
+"""
+
+
+def _classe(note: float) -> str:
+    if note >= SEUIL_REUSSITE:
+        return "ok"
+    return "mid" if note >= 4 else "bad"
+
+
+def _pct(x: float) -> str:
+    return f"{x:.0%}"
+
+
+def _stat(label: str, valeur: str) -> str:
+    return f'<div class="stat"><div class="l">{label}</div><div class="v">{valeur}</div></div>'
+
+
+def _histogramme(comparisons: list[OfferComparison]) -> str:
+    compte = Counter(round(c.notes.note_globale) for c in comparisons)
+    haut = max(compte.values(), default=1)
+    barres = []
+    for note in range(11):
+        n = compte.get(note, 0)
+        barres.append(
+            f'<div class="bar"><span class="bn">{n or ""}</span>'
+            f'<div class="fill {_classe(note)}" style="height:{100 * n // haut}%"></div>'
+            f'<span class="bl">{note}</span></div>'
+        )
+    return (
+        '<div class="stat"><div class="l">Répartition des notes globales</div>'
+        f'<div class="bars">{"".join(barres)}</div></div>'
+    )
+
+
+def _bandeau(agg: AggregateMetrics, comparisons: list[OfferComparison]) -> str:
+    echecs = sum(1 for c in comparisons if c.extraction_failed)
+    mal_formees = sum(1 for c in comparisons if c.mal_formee)
+    return (
+        '<div class="top">'
+        + _stat("Offres rejouées", str(agg.n_offres))
+        + _stat("Note moyenne", f"{agg.note_moyenne:.2f} <small>/ 10</small>")
+        + _stat("Note technos", f"{agg.note_technos_moyenne:.2f} <small>/ 10</small>")
+        + _stat(f"Réussite (≥ {SEUIL_REUSSITE:g})", _pct(agg.taux_reussite))
+        + _stat("Extractions échouées", str(echecs))
+        + _stat("Sorties mal formées", str(mal_formees))
+        + _histogramme(comparisons)
+        + "</div>"
+    )
+
+
+def _moyennes_par_champ(comparisons: list[OfferComparison]) -> dict[str, str]:
+    out = {}
+    for champ in _LIBELLES:
+        vals = [c.notes.par_champ()[champ] for c in comparisons]
+        presentes = [v for v in vals if v is not None]
+        out[champ] = _pct(sum(presentes) / len(presentes)) if presentes else "—"
+    return out
+
+
+def _par_champ(agg: AggregateMetrics, comparisons: list[OfferComparison]) -> str:
+    moyennes = _moyennes_par_champ(comparisons)
+    lignes = "".join(
+        f"<tr><td>{_LIBELLES[k]}</td><td>{v}</td></tr>" for k, v in moyennes.items()
+    )
+    secondaires = (
+        f"Toutes technos confondues : précision {_pct(agg.technos_precision)}, "
+        f"rappel {_pct(agg.technos_rappel)}. Rappel du tri (catégorie, indicateur "
+        f"secondaire) : {_pct(agg.rappel_tri)}. Durée médiane : "
+        f"{agg.duree_mediane_s:.1f} s par offre."
+    )
+    return (
+        "<h2>Notes par champ</h2>"
+        '<div class="wrap"><table><thead><tr><th>Champ</th>'
+        "<th>Moyenne sur les offres</th></tr></thead>"
+        f"<tbody>{lignes}</tbody></table></div>"
+        f'<p class="small">{secondaires}</p>'
+    )
+
+
+def _ecarts(comparisons: list[OfferComparison]) -> str:
+    compte = Counter(e for c in comparisons for e in c.etiquettes)
+    if not compte:
+        return "<h2>Types d'écart</h2><p>Aucun écart.</p>"
+    lignes = "".join(
+        f"<tr><td>{escape(e)}</td><td>{n}</td></tr>" for e, n in compte.most_common()
+    )
+    return (
+        "<h2>Types d'écart</h2>"
+        '<div class="wrap"><table><thead><tr><th>Écart</th>'
+        "<th>Offres concernées</th></tr></thead>"
+        f"<tbody>{lignes}</tbody></table></div>"
+    )
+
+
+def _valeurs(facts: ExtractedFacts | None) -> dict[str, str]:
+    if facts is None:
+        return {"seniority": "—", "domain": "—", "role_level": "—", "langues": "—"}
+    return {
+        "seniority": facts.seniority_required.value,
+        "domain": facts.domain,
+        "role_level": facts.role_level.value,
+        "langues": ", ".join(facts.langues_requises) or "aucune",
+    }
+
+
+def _champs(c: OfferComparison) -> str:
+    att, ext = _valeurs(c.attendu), _valeurs(c.extrait)
+    justes = dict(c.champs_ok)
+    justes["langues"] = not (c.langues_manquees or c.langues_inventees)
+    libelles = {
+        "seniority": "Séniorité",
+        "domain": "Domaine",
+        "role_level": "Rôle",
+        "langues": "Langues",
+    }
+    lignes = "".join(
+        f'<tr><td class="k">{lib}</td><td>{escape(att[k])}</td>'
+        f'<td class="{"" if justes[k] else "ko"}">{escape(ext[k])}</td></tr>'
+        for k, lib in libelles.items()
+    )
+    return (
+        '<table class="champs"><tr><td></td><td class="k">attendu</td>'
+        f'<td class="k">sortie</td></tr>{lignes}</table>'
+    )
+
+
+def _chips(noms: list[str], classe: str, suffixe: str = "") -> str:
+    return "".join(
+        f'<span class="chip {classe}">{escape(n)}{suffixe}</span>' for n in noms
+    )
+
+
+def _technos(c: OfferComparison) -> str:
+    importances = "".join(
+        f'<div class="small">{escape(n)} : attendu {a}, sorti {s}</div>'
+        for n, a, s in c.importances_fausses
+    )
+    return (
+        _chips(c.techs_trouvees, "ok")
+        + _chips(c.techs_manquees, "bad", " · manquée")
+        + _chips(c.techs_inventees, "mid", " · inventée")
+        + importances
+    )
+
+
+def _notes(c: OfferComparison) -> str:
+    if c.extraction_failed:
+        return '<span class="badge err">0</span>'
+    g, t = c.notes.note_globale, c.notes.note_technos
+    return (
+        f'<span class="badge {_classe(g)}">{g:.1f}</span>'
+        f'<div class="small">technos <span class="badge {_classe(t)}">{t:.1f}</span></div>'
+    )
+
+
+def _offre(c: OfferComparison, entry: ReferenceEntry | None) -> str:
+    titre = escape(entry.title) if entry else ""
+    cat_ext = c.categorie_extrait.value if c.categorie_extrait else "—"
+    cat_att = c.categorie_attendu.value if c.categorie_attendu else "—"
+    return (
+        f"<b>{escape(c.offer_id)}</b> · {titre}"
+        f"<div>{_chips(c.etiquettes, 'err')}</div>"
+        f'<div class="small">catégorie : sortie {cat_ext}, attendue {cat_att}</div>'
+    )
+
+
+def _details(c: OfferComparison, entry: ReferenceEntry | None) -> str:
+    texte = escape(entry.text) if entry else ""
+    brute = escape(c.reponse_brute) if c.reponse_brute else "non disponible"
+    return (
+        f"<details><summary>Texte de l'offre</summary><pre>{texte}</pre></details>"
+        f"<details><summary>Réponse brute du modèle</summary><pre>{brute}</pre></details>"
+    )
+
+
+def _lignes(
+    comparisons: list[OfferComparison], entries: dict[str, ReferenceEntry]
+) -> str:
+    ordre = sorted(comparisons, key=lambda c: (c.notes.note_globale, c.offer_id))
+    rangs = []
+    for c in ordre:
+        entry = entries.get(c.offer_id)
+        rangs.append(
+            f"<tr><td>{_offre(c, entry)}{_details(c, entry)}</td>"
+            f"<td>{_notes(c)}</td><td>{_champs(c)}</td><td>{_technos(c)}</td></tr>"
+        )
+    return (
+        "<h2>Offres, de la plus basse note à la plus haute</h2>"
+        '<div class="wrap"><table class="offres"><thead><tr>'
+        '<th style="width:30%">Offre</th><th style="width:9%">Note</th>'
+        '<th style="width:28%">Champs</th><th>Technos</th></tr></thead>'
+        f"<tbody>{''.join(rangs)}</tbody></table></div>"
+    )
+
+
+_METHODE = (
+    "Chaque champ demandé par le prompt reçoit une note entre 0 et 1, calculée "
+    "dans l'offre contre l'annotation : F1 pour les technos et les langues, part "
+    "juste pour l'importance des technos trouvées (sans objet si aucune), 1 ou 0 "
+    "pour la séniorité, le domaine et le niveau de rôle. Note technos = moyenne du "
+    "F1 et de l'importance ; note globale = moyenne des six champs à poids égaux, "
+    "sur 10. Une extraction échouée vaut 0. Chaque offre pèse 1 dans les moyennes, "
+    "quel que soit son nombre de technos."
+)
+
+
+def render_html(
+    model: str,
+    jeu_fp: str,
+    aggregates: AggregateMetrics,
+    comparisons: list[OfferComparison],
+    entries: dict[str, ReferenceEntry],
+    *,
+    now: datetime | None = None,
+) -> str:
+    quand = (now or datetime.now(timezone.utc)).strftime("%Y-%m-%d %H:%M UTC")
+    titre = f"Rejeu du jeu de référence — {escape(model)}"
+    return (
+        '<!DOCTYPE html>\n<html lang="fr"><head><meta charset="utf-8">'
+        '<meta name="viewport" content="width=device-width, initial-scale=1">'
+        f"<title>{titre} — {aggregates.note_moyenne:.2f}/10</title>"
+        f"<style>{_CSS}</style></head><body><main>"
+        f"<h1>{titre}</h1>"
+        f'<div class="sub">{quand} · empreinte du jeu {escape(jeu_fp)}</div>'
+        + _bandeau(aggregates, comparisons)
+        + _par_champ(aggregates, comparisons)
+        + _ecarts(comparisons)
+        + _lignes(comparisons, entries)
+        + f'<p class="small">{_METHODE}</p>'
+        + "</main></body></html>\n"
+    )

@@ -10,6 +10,7 @@ dans le rapport et dans MLflow, sous l'expérience « reference ».
 
 from __future__ import annotations
 
+import json
 import os
 import tempfile
 import time
@@ -29,6 +30,7 @@ from orchestrator.job_search.reference.metrics import (
     compare_offer,
 )
 from orchestrator.job_search.reference.report import render_report
+from orchestrator.job_search.reference.report_html import render_html
 from orchestrator.job_search.scoring.aliases import AliasTable
 from orchestrator.job_search.scoring.extractor import (
     NoResponseFromModel,
@@ -37,7 +39,7 @@ from orchestrator.job_search.scoring.extractor import (
     extraction_version,
     unload_model,
 )
-from orchestrator.job_search.sources.base import JobOffer
+from orchestrator.job_search.sources.base import ExtractedFacts, JobOffer
 from orchestrator.job_search.tracking.mlflow_tracking import RunTracker
 
 REPORTS_DIR = REPO_ROOT / "data" / "reference" / "reports"
@@ -50,14 +52,26 @@ def _suppressed_trace():
     """Un rejeu n'écrit jamais dans `data/traces/extract_facts.jsonl` (le
     fichier de traces du run) : `TRACE_PATH` est détourné vers un fichier
     éphémère le temps de l'appel, puis restauré (« ce qui ne doit pas
-    arriver » du ticket)."""
+    arriver » du ticket). Rend le chemin du fichier éphémère, d'où le rapport
+    lit la réponse brute du modèle (TCK-422)."""
     original = extractor_module.TRACE_PATH
     with tempfile.TemporaryDirectory() as tmp_dir:
-        extractor_module.TRACE_PATH = Path(tmp_dir) / "rejeu.jsonl"
+        trace_path = Path(tmp_dir) / "rejeu.jsonl"
+        extractor_module.TRACE_PATH = trace_path
         try:
-            yield
+            yield trace_path
         finally:
             extractor_module.TRACE_PATH = original
+
+
+def last_raw_response(trace_path: Path) -> str | None:
+    """Réponse brute du dernier appel tracé, ou `None` sans trace (TCK-422)."""
+    if not trace_path.exists():
+        return None
+    lines = trace_path.read_text(encoding="utf-8").strip().splitlines()
+    if not lines:
+        return None
+    return json.loads(lines[-1]).get("raw_response")
 
 
 def _synthetic_offer(offer_id: str, entry: ReferenceEntry) -> JobOffer:
@@ -79,12 +93,17 @@ def _synthetic_offer(offer_id: str, entry: ReferenceEntry) -> JobOffer:
     )
 
 
-def _extract_one(offer: JobOffer, model: str, host: str) -> object | None:
-    with _suppressed_trace():
+def _extract_one(
+    offer: JobOffer, model: str, host: str
+) -> tuple[ExtractedFacts | None, str | None]:
+    """Faits extraits (ou `None` si aucune réponse lisible) et réponse brute
+    du modèle telle que la trace éphémère l'a gardée."""
+    with _suppressed_trace() as trace_path:
         try:
-            return extract_facts(offer, model=model, host=host)
+            facts = extract_facts(offer, model=model, host=host)
         except NoResponseFromModel:
-            return None
+            facts = None
+        return facts, last_raw_response(trace_path)
 
 
 @dataclass
@@ -97,6 +116,7 @@ class ReplayResult:
     aggregates: AggregateMetrics | None = None
     report_text: str = ""
     report_path: Path | None = None
+    html_path: Path | None = None
 
 
 def _write_report(reports_dir: Path, model: str, text: str) -> Path:
@@ -138,11 +158,17 @@ def replay_jeu(
     def _run_one(offer_id: str, entry: ReferenceEntry) -> None:
         offer = _synthetic_offer(offer_id, entry)
         started = time.perf_counter()
-        facts = _extract_one(offer, model, host)
+        facts, brute = _extract_one(offer, model, host)
         duration = time.perf_counter() - started
         comparisons.append(
             compare_offer(
-                offer_id, facts, entry.attendu, profile, alias_table, duration
+                offer_id,
+                facts,
+                entry.attendu,
+                profile,
+                alias_table,
+                duration,
+                reponse_brute=brute,
             )
         )
 
@@ -172,6 +198,10 @@ def replay_jeu(
     version = extraction_version(model)
     report_text = render_report(model, fp, aggregates, comparisons)
     report_path = _write_report(reports_dir, model, report_text)
+    html_path = report_path.with_suffix(".html")
+    html_path.write_text(
+        render_html(model, fp, aggregates, comparisons, relues), encoding="utf-8"
+    )
 
     tracker = tracker_factory(experiment_name=EXPERIMENT_NAME)
     tracker.start(
@@ -195,4 +225,5 @@ def replay_jeu(
         aggregates=aggregates,
         report_text=report_text,
         report_path=report_path,
+        html_path=html_path,
     )

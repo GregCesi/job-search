@@ -2,15 +2,34 @@
 
 Fonctions pures, testables sans Ollama ni base : canonicalisation des
 technos comme au scoring (architecture.md §4), catégorie recalculée en
-Python pur sur le profil courant. Importance des technos et langues
-exigées ne sont pas scorées ici (H4 du ticket).
+Python pur sur le profil courant. Depuis TCK-422, l'importance des technos,
+les langues exigées et les sorties mal formées sont comparées aussi, et
+chaque offre reçoit ses notes (module `notes`).
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from statistics import mean
 
 from orchestrator.job_search.matching.profile import Profile
+from orchestrator.job_search.reference.notes import (
+    ECART_DOMAINE,
+    ECART_ECHEC,
+    ECART_IMPORTANCE,
+    ECART_LANGUES,
+    ECART_MAL_FORMEE,
+    ECART_RIEN_TROUVE,
+    ECART_ROLE,
+    ECART_SENIORITE,
+    ECART_TECHNO_INVENTEE,
+    ECART_TECHNO_MANQUEE,
+    NOTES_ECHEC,
+    SEUIL_REUSSITE,
+    NotesOffre,
+    f1,
+    part_importance_juste,
+)
 from orchestrator.job_search.scoring.aliases import AliasTable, canonicalize
 from orchestrator.job_search.scoring.attainability import compute_attainability
 from orchestrator.job_search.scoring.categorize import Category, categorize
@@ -47,6 +66,80 @@ def compare_fields(
     }
 
 
+def _langues(facts: ExtractedFacts) -> set[str]:
+    return {lang.strip().lower() for lang in facts.langues_requises if lang.strip()}
+
+
+def compare_langues(
+    extracted: ExtractedFacts, expected: ExtractedFacts
+) -> tuple[list[str], list[str], list[str]]:
+    """Langues trouvées, manquées et inventées, sans tenir compte de la casse
+    (TCK-422 : le prompt demande les langues exigées)."""
+    ext, exp = _langues(extracted), _langues(expected)
+    return sorted(ext & exp), sorted(exp - ext), sorted(ext - exp)
+
+
+def _importances(facts: ExtractedFacts, table: AliasTable) -> dict[str, str]:
+    """Nom canonique → importance ; à nom répété, la première écriture gagne."""
+    out: dict[str, str] = {}
+    for tech in facts.techs_required:
+        name = canonicalize(tech.name, table)
+        if name is not None and name not in out:
+            out[name] = tech.importance
+    return out
+
+
+def compare_importances(
+    extracted: ExtractedFacts,
+    expected: ExtractedFacts,
+    table: AliasTable,
+    trouvees: list[str],
+) -> list[tuple[str, str, str]]:
+    """Parmi les technos trouvées, celles dont l'importance diffère de
+    l'attendu : (nom, importance attendue, importance sortie) (TCK-422)."""
+    ext, exp = _importances(extracted, table), _importances(expected, table)
+    return [(n, exp[n], ext[n]) for n in trouvees if exp[n] != ext[n]]
+
+
+def _etiquettes(c: OfferComparison) -> list[str]:
+    """Les types d'écart d'une offre comparée, dans un ordre fixe (TCK-422)."""
+    if c.extraction_failed:
+        return [ECART_ECHEC]
+    candidats = [
+        (c.mal_formee, ECART_MAL_FORMEE),
+        (not c.techs_trouvees and bool(c.techs_manquees), ECART_RIEN_TROUVE),
+        (bool(c.techs_trouvees and c.techs_manquees), ECART_TECHNO_MANQUEE),
+        (bool(c.techs_inventees), ECART_TECHNO_INVENTEE),
+        (bool(c.importances_fausses), ECART_IMPORTANCE),
+        (bool(c.langues_manquees or c.langues_inventees), ECART_LANGUES),
+        (not c.champs_ok["seniority"], ECART_SENIORITE),
+        (not c.champs_ok["domain"], ECART_DOMAINE),
+        (not c.champs_ok["role_level"], ECART_ROLE),
+    ]
+    return [label for present, label in candidats if present]
+
+
+def _notes(c: OfferComparison) -> NotesOffre:
+    n_trouvees = len(c.techs_trouvees)
+    n_langues = len(c.langues_trouvees)
+    return NotesOffre(
+        technos=f1(
+            n_trouvees,
+            n_trouvees + len(c.techs_inventees),
+            n_trouvees + len(c.techs_manquees),
+        ),
+        importance=part_importance_juste(n_trouvees, len(c.importances_fausses)),
+        langues=f1(
+            n_langues,
+            n_langues + len(c.langues_inventees),
+            n_langues + len(c.langues_manquees),
+        ),
+        seniorite=float(c.champs_ok["seniority"]),
+        domaine=float(c.champs_ok["domain"]),
+        role=float(c.champs_ok["role_level"]),
+    )
+
+
 def compute_category(
     facts: ExtractedFacts, profile: Profile, table: AliasTable
 ) -> Category:
@@ -71,6 +164,18 @@ class OfferComparison:
     categorie_extrait: Category | None = None
     categorie_attendu: Category | None = None
     duration_seconds: float = 0.0
+    # TCK-422 : importance, langues, sortie mal formée, notes et écarts, et
+    # les deux jeux de faits pour le rapport côte à côte.
+    importances_fausses: list[tuple[str, str, str]] = field(default_factory=list)
+    langues_trouvees: list[str] = field(default_factory=list)
+    langues_manquees: list[str] = field(default_factory=list)
+    langues_inventees: list[str] = field(default_factory=list)
+    mal_formee: bool = False
+    notes: NotesOffre = NOTES_ECHEC
+    etiquettes: list[str] = field(default_factory=list)
+    attendu: ExtractedFacts | None = None
+    extrait: ExtractedFacts | None = None
+    reponse_brute: str | None = None
 
 
 def compare_offer(
@@ -80,19 +185,26 @@ def compare_offer(
     profile: Profile,
     table: AliasTable,
     duration_seconds: float,
+    reponse_brute: str | None = None,
 ) -> OfferComparison:
     categorie_attendu = compute_category(expected, profile, table)
     if extracted is None:
-        return OfferComparison(
+        c = OfferComparison(
             offer_id=offer_id,
             extraction_failed=True,
             techs_manquees=sorted(canonical_tech_names(expected, table)),
             champs_ok={"seniority": False, "domain": False, "role_level": False},
             categorie_attendu=categorie_attendu,
             duration_seconds=duration_seconds,
+            langues_manquees=sorted(_langues(expected)),
+            attendu=expected,
+            reponse_brute=reponse_brute,
         )
+        c.etiquettes = _etiquettes(c)
+        return c
     trouvees, manquees, inventees = compare_techs(extracted, expected, table)
-    return OfferComparison(
+    l_trouvees, l_manquees, l_inventees = compare_langues(extracted, expected)
+    c = OfferComparison(
         offer_id=offer_id,
         extraction_failed=False,
         techs_trouvees=trouvees,
@@ -102,7 +214,18 @@ def compare_offer(
         categorie_extrait=compute_category(extracted, profile, table),
         categorie_attendu=categorie_attendu,
         duration_seconds=duration_seconds,
+        importances_fausses=compare_importances(extracted, expected, table, trouvees),
+        langues_trouvees=l_trouvees,
+        langues_manquees=l_manquees,
+        langues_inventees=l_inventees,
+        mal_formee=extracted.parse_failed,
+        attendu=expected,
+        extrait=extracted,
+        reponse_brute=reponse_brute,
     )
+    c.notes = _notes(c)
+    c.etiquettes = _etiquettes(c)
+    return c
 
 
 @dataclass
@@ -116,9 +239,24 @@ class AggregateMetrics:
     extractions_echouees_part: float
     duree_mediane_s: float
     rappel_tri: float
+    # TCK-422 : moyennes sur les offres, chacune pesant 1.
+    note_moyenne: float = 0.0
+    note_technos_moyenne: float = 0.0
+    taux_reussite: float = 0.0
+    sorties_mal_formees_part: float = 0.0
+    technos_f1_moyen: float = 0.0
+    importance_moyenne: float = 0.0
+    langues_moyenne: float = 0.0
 
     def as_dict(self) -> dict[str, float]:
         return {
+            "note_moyenne": self.note_moyenne,
+            "note_technos_moyenne": self.note_technos_moyenne,
+            "taux_reussite": self.taux_reussite,
+            "sorties_mal_formees_part": self.sorties_mal_formees_part,
+            "technos_f1_moyen": self.technos_f1_moyen,
+            "importance_moyenne": self.importance_moyenne,
+            "langues_moyenne": self.langues_moyenne,
             "technos_precision": self.technos_precision,
             "technos_rappel": self.technos_rappel,
             "seniorite_part_juste": self.seniorite_part_juste,
@@ -145,9 +283,34 @@ def _median(values: list[float]) -> float:
     return (ordered[mid - 1] + ordered[mid]) / 2
 
 
+def _moyenne(values: list[float | None]) -> float:
+    presentes = [v for v in values if v is not None]
+    return mean(presentes) if presentes else 0.0
+
+
+def _moyennes_par_offre(comparisons: list[OfferComparison]) -> dict[str, float]:
+    """Moyennes du run où chaque offre pèse 1 (TCK-422)."""
+    notes = [c.notes for c in comparisons]
+    globales = [n.note_globale for n in notes]
+    return {
+        "note_moyenne": _moyenne(globales),
+        "note_technos_moyenne": _moyenne([n.note_technos for n in notes]),
+        "taux_reussite": _ratio(
+            sum(1 for g in globales if g >= SEUIL_REUSSITE), len(globales)
+        ),
+        "sorties_mal_formees_part": _ratio(
+            sum(1 for c in comparisons if c.mal_formee), len(comparisons)
+        ),
+        "technos_f1_moyen": _moyenne([n.technos for n in notes]),
+        "importance_moyenne": _moyenne([n.importance for n in notes]),
+        "langues_moyenne": _moyenne([n.langues for n in notes]),
+    }
+
+
 def aggregate(comparisons: list[OfferComparison]) -> AggregateMetrics:
     """Précision/rappel technos, part juste par champ, part d'échecs, durée
-    médiane (critères 7, 8) et rappel du tri (critère 9)."""
+    médiane (critères 7, 8) et rappel du tri (critère 9) ; notes moyennes par
+    offre (TCK-422)."""
     n = len(comparisons)
     n_trouvees = sum(len(c.techs_trouvees) for c in comparisons)
     n_manquees = sum(len(c.techs_manquees) for c in comparisons)
@@ -176,4 +339,5 @@ def aggregate(comparisons: list[OfferComparison]) -> AggregateMetrics:
             sum(1 for c in cibles if c.categorie_extrait in _TRI_CATEGORIES),
             len(cibles),
         ),
+        **_moyennes_par_offre(comparisons),
     )
