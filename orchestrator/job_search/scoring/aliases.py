@@ -27,12 +27,12 @@ class AliasTable:
 
 
 def _key(term: str) -> str:
-    """Clé de rapprochement : minuscules, espaces / _ / - fusionnés en un espace (TCK-211).
+    """Matching key: lower case, without spaces, `_`, `-` or `.` (TCK-211, TCK-429).
 
-    `vector_databases`, `vector-databases` et `vector databases` donnent la même clé.
-    Les autres caractères (`/`, `+`, `#`, `.`) sont conservés : ci/cd, c++, c#, .net.
+    `Next.js` and `nextjs`, `visual studio` and `visualstudio` share one key.
+    `/`, `+` and `#` are kept: they tell c, c++, c# and ci/cd apart.
     """
-    return re.sub(r"[\s_\-]+", " ", str(term).lower().strip()).strip()
+    return re.sub(r"[\s_\-.]+", "", str(term).lower())
 
 
 def _register(index: dict[str, str], variant: str, canonical: str) -> None:
@@ -78,9 +78,21 @@ def canonicalize(tech: str, table: AliasTable) -> str | None:
     - terme dans exclude    → None (retiré du calcul)
     - inconnu               → clé normalisée (auto-canonicalisation : les écritures
                               `vector_databases` / `vector databases` convergent)
+
+    The key of an unknown tech is glued (`redhatopenshift`): compare with it, and
+    show `readable_name` instead.
     """
     raw = tech.lower().strip()
     key = _key(tech)
     if key in table._exclude:
         return None
     return table._index.get(raw) or table._index.get(key) or key
+
+
+def readable_name(tech: str, table: AliasTable) -> str:
+    """Name to display: the canonical form of a known tech, else its own spelling
+    in lower case with single spaces (TCK-429)."""
+    canonical = canonicalize(tech, table)
+    if canonical is not None and canonical in table._index:
+        return canonical
+    return re.sub(r"[\s_\-]+", " ", tech.lower()).strip()

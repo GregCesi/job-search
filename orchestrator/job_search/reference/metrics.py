@@ -30,7 +30,11 @@ from orchestrator.job_search.reference.notes import (
     f1,
     part_importance_juste,
 )
-from orchestrator.job_search.scoring.aliases import AliasTable, canonicalize
+from orchestrator.job_search.scoring.aliases import (
+    AliasTable,
+    canonicalize,
+    readable_name,
+)
 from orchestrator.job_search.scoring.attainability import compute_attainability
 from orchestrator.job_search.scoring.categorize import Category, categorize
 from orchestrator.job_search.scoring.desirability import compute_desirability
@@ -99,6 +103,19 @@ def compare_importances(
     l'attendu : (nom, importance attendue, importance sortie) (TCK-422)."""
     ext, exp = _importances(extracted, table), _importances(expected, table)
     return [(n, exp[n], ext[n]) for n in trouvees if exp[n] != ext[n]]
+
+
+def _readable_names(
+    extracted: ExtractedFacts, expected: ExtractedFacts, table: AliasTable
+) -> dict[str, str]:
+    """Matching key → name shown in the reports, the annotation's spelling first
+    (TCK-429: the key of an unknown tech is glued and hard to read)."""
+    names: dict[str, str] = {}
+    for tech in [*expected.techs_required, *extracted.techs_required]:
+        key = canonicalize(tech.name, table)
+        if key is not None:
+            names.setdefault(key, readable_name(tech.name, table))
+    return names
 
 
 def _etiquettes(c: OfferComparison) -> list[str]:
@@ -192,7 +209,7 @@ def compare_offer(
         c = OfferComparison(
             offer_id=offer_id,
             extraction_failed=True,
-            techs_manquees=sorted(canonical_tech_names(expected, table)),
+            techs_manquees=sorted(_readable_names(expected, expected, table).values()),
             champs_ok={"seniority": False, "domain": False, "role_level": False},
             categorie_attendu=categorie_attendu,
             duration_seconds=duration_seconds,
@@ -203,18 +220,22 @@ def compare_offer(
         c.etiquettes = _etiquettes(c)
         return c
     trouvees, manquees, inventees = compare_techs(extracted, expected, table)
+    names = _readable_names(extracted, expected, table)
     l_trouvees, l_manquees, l_inventees = compare_langues(extracted, expected)
     c = OfferComparison(
         offer_id=offer_id,
         extraction_failed=False,
-        techs_trouvees=trouvees,
-        techs_manquees=manquees,
-        techs_inventees=inventees,
+        techs_trouvees=sorted(names[k] for k in trouvees),
+        techs_manquees=sorted(names[k] for k in manquees),
+        techs_inventees=sorted(names[k] for k in inventees),
         champs_ok=compare_fields(extracted, expected),
         categorie_extrait=compute_category(extracted, profile, table),
         categorie_attendu=categorie_attendu,
         duration_seconds=duration_seconds,
-        importances_fausses=compare_importances(extracted, expected, table, trouvees),
+        importances_fausses=[
+            (names[k], exp, ext)
+            for k, exp, ext in compare_importances(extracted, expected, table, trouvees)
+        ],
         langues_trouvees=l_trouvees,
         langues_manquees=l_manquees,
         langues_inventees=l_inventees,
@@ -247,6 +268,11 @@ class AggregateMetrics:
     technos_f1_moyen: float = 0.0
     importance_moyenne: float = 0.0
     langues_moyenne: float = 0.0
+    # TCK-429: pooled F1 over every tech of the run, and how the offers without
+    # any expected tech behave (right = nothing extracted either).
+    technos_f1_micro: float = 0.0
+    n_offres_sans_techno: int = 0
+    n_offres_sans_techno_justes: int = 0
 
     def as_dict(self) -> dict[str, float]:
         return {
@@ -257,6 +283,9 @@ class AggregateMetrics:
             "technos_f1_moyen": self.technos_f1_moyen,
             "importance_moyenne": self.importance_moyenne,
             "langues_moyenne": self.langues_moyenne,
+            "technos_f1_micro": self.technos_f1_micro,
+            "n_offres_sans_techno": self.n_offres_sans_techno,
+            "n_offres_sans_techno_justes": self.n_offres_sans_techno_justes,
             "technos_precision": self.technos_precision,
             "technos_rappel": self.technos_rappel,
             "seniorite_part_juste": self.seniorite_part_juste,
@@ -307,21 +336,41 @@ def _moyennes_par_offre(comparisons: list[OfferComparison]) -> dict[str, float]:
     }
 
 
+def _pooled_techs(comparisons: list[OfferComparison]) -> dict[str, float]:
+    """Precision, recall and F1 with every tech of the run in one pool (micro)."""
+    found = sum(len(c.techs_trouvees) for c in comparisons)
+    extracted = found + sum(len(c.techs_inventees) for c in comparisons)
+    expected = found + sum(len(c.techs_manquees) for c in comparisons)
+    return {
+        "technos_precision": _ratio(found, extracted),
+        "technos_rappel": _ratio(found, expected),
+        "technos_f1_micro": f1(found, extracted, expected),
+    }
+
+
+def _offers_without_expected_tech(comparisons: list[OfferComparison]) -> dict[str, int]:
+    """How many offers expect no tech, and how many got none (TCK-429)."""
+    scores = [
+        c.notes.technos
+        for c in comparisons
+        if not c.techs_trouvees and not c.techs_manquees
+    ]
+    return {
+        "n_offres_sans_techno": len(scores),
+        "n_offres_sans_techno_justes": scores.count(1.0),
+    }
+
+
 def aggregate(comparisons: list[OfferComparison]) -> AggregateMetrics:
     """Précision/rappel technos, part juste par champ, part d'échecs, durée
     médiane (critères 7, 8) et rappel du tri (critère 9) ; notes moyennes par
     offre (TCK-422)."""
     n = len(comparisons)
-    n_trouvees = sum(len(c.techs_trouvees) for c in comparisons)
-    n_manquees = sum(len(c.techs_manquees) for c in comparisons)
-    n_inventees = sum(len(c.techs_inventees) for c in comparisons)
 
     cibles = [c for c in comparisons if c.categorie_attendu in _TRI_CATEGORIES]
 
     return AggregateMetrics(
         n_offres=n,
-        technos_precision=_ratio(n_trouvees, n_trouvees + n_inventees),
-        technos_rappel=_ratio(n_trouvees, n_trouvees + n_manquees),
         seniorite_part_juste=_ratio(
             sum(1 for c in comparisons if c.champs_ok.get("seniority")), n
         ),
@@ -339,5 +388,7 @@ def aggregate(comparisons: list[OfferComparison]) -> AggregateMetrics:
             sum(1 for c in cibles if c.categorie_extrait in _TRI_CATEGORIES),
             len(cibles),
         ),
+        **_pooled_techs(comparisons),
+        **_offers_without_expected_tech(comparisons),
         **_moyennes_par_offre(comparisons),
     )

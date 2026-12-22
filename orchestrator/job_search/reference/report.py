@@ -18,6 +18,8 @@ def render_report(
         f"Offres rejouées : {aggregates.n_offres}",
         "",
         "## Agrégats",
+        f"- F1 technos par offre (macro) : {aggregates.technos_f1_moyen:.2%}",
+        f"- F1 technos toutes ensemble (micro) : {aggregates.technos_f1_micro:.2%}",
         f"- Précision technos : {aggregates.technos_precision:.2%}",
         f"- Rappel technos : {aggregates.technos_rappel:.2%}",
         f"- Séniorité juste : {aggregates.seniorite_part_juste:.2%}",

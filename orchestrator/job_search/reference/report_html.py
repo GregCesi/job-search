@@ -132,8 +132,7 @@ def _par_champ(agg: AggregateMetrics, comparisons: list[OfferComparison]) -> str
         f"<tr><td>{_LIBELLES[k]}</td><td>{v}</td></tr>" for k, v in moyennes.items()
     )
     secondaires = (
-        f"Toutes technos confondues : précision {_pct(agg.technos_precision)}, "
-        f"rappel {_pct(agg.technos_rappel)}. Rappel du tri (catégorie, indicateur "
+        f"Rappel du tri (catégorie, indicateur "
         f"secondaire) : {_pct(agg.rappel_tri)}. Durée médiane : "
         f"{agg.duree_mediane_s:.1f} s par offre."
     )
@@ -143,6 +142,44 @@ def _par_champ(agg: AggregateMetrics, comparisons: list[OfferComparison]) -> str
         "<th>Moyenne sur les offres</th></tr></thead>"
         f"<tbody>{lignes}</tbody></table></div>"
         f'<p class="small">{secondaires}</p>'
+    )
+
+
+def _decimal(x: float) -> str:
+    return "0" if x == 0 else "1" if x == 1 else f"{x:.2f}".replace(".", ",")
+
+
+def _tech_score(agg: AggregateMetrics) -> str:
+    """The tech score with precision and recall next to it (TCK-429)."""
+    right, total = agg.n_offres_sans_techno_justes, agg.n_offres_sans_techno
+    rows = [
+        (
+            "<b>F1 par offre, puis moyenne (macro)</b>",
+            f"<b>{_pct(agg.technos_f1_moyen)}</b>",
+            "Le score retenu : chaque offre compte autant, petite ou grosse.",
+        ),
+        (
+            "Toutes les technos ensemble (micro)",
+            f"{_pct(agg.technos_f1_micro)}",
+            f"Précision {_pct(agg.technos_precision)} : part des technos sorties "
+            f"qui sont justes. Rappel {_pct(agg.technos_rappel)} : part des technos "
+            "attendues qui sont trouvées. Une grosse offre pèse plus.",
+        ),
+        (
+            "Offres sans techno attendue",
+            f"{right} juste{'s' if right > 1 else ''} sur {total}",
+            "Juste : le modèle n'a rien sorti non plus. Sinon il a inventé, ou "
+            "l'extraction a échoué.",
+        ),
+    ]
+    body = "".join(
+        f"<tr><td>{label}</td><td>{value}</td><td>{note}</td></tr>"
+        for label, value, note in rows
+    )
+    return (
+        "<h2>Technos : le score, la précision et le rappel</h2>"
+        '<div class="wrap"><table><thead><tr><th>Mesure</th><th>Valeur</th>'
+        f"<th>Ce qu'elle dit</th></tr></thead><tbody>{body}</tbody></table></div>"
     )
 
 
@@ -199,13 +236,33 @@ def _chips(noms: list[str], classe: str, suffixe: str = "") -> str:
     )
 
 
+def _tech_detail(c: OfferComparison) -> str:
+    """Counts behind the F1 of one offer, to check it by hand (TCK-429)."""
+    if c.extraction_failed:
+        return ""
+    found, missed = len(c.techs_trouvees), len(c.techs_manquees)
+    invented = len(c.techs_inventees)
+    score = f"F1 = {_decimal(c.notes.technos)}"
+    if not found and not missed:
+        out = f"{invented} inventée{'s' if invented > 1 else ''}" if invented else ""
+        text = f"aucune techno attendue, {out or 'aucune sortie'} · {score}"
+    else:
+        precision = f"{found}/{found + invented}" if found + invented else "sans objet"
+        text = f"précision {precision} · rappel {found}/{found + missed} · {score}"
+        if found:
+            right = found - len(c.importances_fausses)
+            text += f" · importance {right}/{found}"
+    return f'<div class="small">{text}</div>'
+
+
 def _technos(c: OfferComparison) -> str:
     importances = "".join(
         f'<div class="small">{escape(n)} : attendu {a}, sorti {s}</div>'
         for n, a, s in c.importances_fausses
     )
     return (
-        _chips(c.techs_trouvees, "ok")
+        _tech_detail(c)
+        + _chips(c.techs_trouvees, "ok")
         + _chips(c.techs_manquees, "bad", " · manquée")
         + _chips(c.techs_inventees, "mid", " · inventée")
         + importances
@@ -293,6 +350,7 @@ def render_html(
         f'<div class="sub">{quand} · empreinte du jeu {escape(jeu_fp)}</div>'
         + _bandeau(aggregates, comparisons)
         + _par_champ(aggregates, comparisons)
+        + _tech_score(aggregates)
         + _ecarts(comparisons)
         + _lignes(comparisons, entries)
         + f'<p class="small">{_METHODE}</p>'

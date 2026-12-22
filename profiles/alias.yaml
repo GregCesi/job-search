@@ -4,6 +4,10 @@
 #        La trace LLM garde la sortie brute. Ce fichier ne sert qu'à aligner
 #        le vocabulaire offre <-> profil au moment de l'intersection.
 #
+# NORMALISATION (TCK-429) : majuscules, espaces, _, - et . sont ignorés par le code
+#        avant la recherche. next.js / nextjs n'a pas besoin d'alias ; js /
+#        javascript en a besoin. Une faute de frappe n'est jamais un alias.
+#
 # RÈGLES :
 #   - `aliases` : variante -> forme canonique. Une tech non listée ici
 #     s'auto-canonicalise (elle est sa propre forme) et sort en `unmatched`
@@ -74,6 +78,7 @@ aliases:
 
   # --- IDE ---
   visual_studio: [visual studio]
+  vs_code:       [visual studio code, vsc]   # TCK-429 : distinct de visual_studio
 
   # --- Shell (bash et powershell restent distincts — shells différents) ---
   shell:         [shellscript, sh]
@@ -88,7 +93,8 @@ aliases:
                   large language models, generative ai, genai, gen ai, ia generative, ia générative, llm api, openai api,   # TCK-211 : même stopgap, étendu aux variantes
                   llm local, local llm]   # EXE-229 : écritures du CV de référence
   agents:        [agents_ia, ai_agents, agentic ai, agentic workflows,
-                  systèmes agentiques, agentic systems]   # EXE-229 : écritures du CV de référence
+                  systèmes agentiques, agentic systems,   # EXE-229 : écritures du CV de référence
+                  agent ia]   # TCK-429 : le singulier manquait
   ml:            [machine_learning, ml_frameworks]
   nlp:           []
   rag:           []
@@ -100,6 +106,7 @@ aliases:
   rest_api:      [rest api, rest apis, api rest, apis rest, rest, api, apis]   # api générique rabattu sur rest_api (décision 22/09)
   powerbi:       [power bi]
   azure_devops:  [azuredevops]
+  azure_service_bus: [service bus]   # TCK-429
   nodejs:        [node, node.js]
   scikit-learn:  [sklearn]
   hugging_face:  [huggingface]
