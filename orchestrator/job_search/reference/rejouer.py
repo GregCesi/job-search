@@ -49,6 +49,7 @@ def main() -> None:
     print(result.report_text)
     print(f"[reference] rapport → {result.report_path}")
     print(f"[reference] rapport HTML → {result.html_path}")
+    print(f"[reference] réponses du modèle → {result.run_path}")
 
 
 if __name__ == "__main__":

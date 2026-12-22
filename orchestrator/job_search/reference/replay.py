@@ -29,14 +29,18 @@ from orchestrator.job_search.reference.metrics import (
     aggregate,
     compare_offer,
 )
+from orchestrator.job_search.reference.provenance import (
+    Provenance,
+    current_provenance,
+)
 from orchestrator.job_search.reference.report import render_report
 from orchestrator.job_search.reference.report_html import render_html
+from orchestrator.job_search.reference.run_file import save_run
 from orchestrator.job_search.scoring.aliases import AliasTable
 from orchestrator.job_search.scoring.extractor import (
     NoResponseFromModel,
     ensure_models_available,
     extract_facts,
-    extraction_version,
     unload_model,
 )
 from orchestrator.job_search.sources.base import ExtractedFacts, JobOffer
@@ -117,15 +121,33 @@ class ReplayResult:
     report_text: str = ""
     report_path: Path | None = None
     html_path: Path | None = None
+    run_path: Path | None = None
+    provenance: Provenance | None = None
 
 
-def _write_report(reports_dir: Path, model: str, text: str) -> Path:
+def write_reports(
+    reports_dir: Path,
+    prefix: str,
+    provenance: Provenance,
+    aggregates: AggregateMetrics,
+    comparisons: list[OfferComparison],
+    entries: dict[str, ReferenceEntry],
+) -> tuple[Path, Path]:
+    """Text and HTML reports of a graded run, side by side under one name."""
     reports_dir.mkdir(parents=True, exist_ok=True)
+    model, fp = provenance.model, provenance.jeu_fingerprint
     safe_model = model.replace(":", "-").replace("/", "-")
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
-    path = reports_dir / f"rejeu_{safe_model}_{stamp}.md"
-    path.write_text(text, encoding="utf-8")
-    return path
+    path = reports_dir / f"{prefix}_{safe_model}_{stamp}.md"
+    path.write_text(
+        render_report(model, fp, aggregates, comparisons, provenance), encoding="utf-8"
+    )
+    html_path = path.with_suffix(".html")
+    html_path.write_text(
+        render_html(model, fp, aggregates, comparisons, entries, provenance=provenance),
+        encoding="utf-8",
+    )
+    return path, html_path
 
 
 def replay_jeu(
@@ -153,6 +175,8 @@ def replay_jeu(
     precision_model_env = os.getenv("OLLAMA_MODEL", "gemma4:12b")
     is_precision = model == precision_model_env
 
+    # Taken before the first call: the code on disk may change during the run.
+    provenance = current_provenance(model, jeu_fingerprint(entries), alias_table)
     comparisons: list[OfferComparison] = []
 
     def _run_one(offer_id: str, entry: ReferenceEntry) -> None:
@@ -194,36 +218,28 @@ def replay_jeu(
             _run_one(offer_id, entry)
 
     aggregates = aggregate(comparisons)
-    fp = jeu_fingerprint(entries)
-    version = extraction_version(model)
-    report_text = render_report(model, fp, aggregates, comparisons)
-    report_path = _write_report(reports_dir, model, report_text)
-    html_path = report_path.with_suffix(".html")
-    html_path.write_text(
-        render_html(model, fp, aggregates, comparisons, relues), encoding="utf-8"
+    report_path, html_path = write_reports(
+        reports_dir, "rejeu", provenance, aggregates, comparisons, relues
     )
+    run_path = save_run(report_path.with_suffix(".json"), provenance, comparisons)
 
     tracker = tracker_factory(experiment_name=EXPERIMENT_NAME)
-    tracker.start(
-        {
-            "model": model,
-            "extraction_version": version,
-            "n_offres_rejouees": len(comparisons),
-            "jeu_empreinte": fp,
-        }
-    )
+    tracker.start({**provenance.as_params(), "n_offres_rejouees": len(comparisons)})
     tracker.log_metrics(aggregates.as_dict())
     tracker.log_artifact(report_path)
+    tracker.log_artifact(run_path)
     tracker.end()
 
     return ReplayResult(
         model=model,
-        extraction_version=version,
-        jeu_fingerprint=fp,
+        extraction_version=provenance.extraction_version,
+        jeu_fingerprint=provenance.jeu_fingerprint,
         n_skipped_non_relu=n_skipped,
         comparisons=comparisons,
         aggregates=aggregates,
-        report_text=report_text,
+        report_text=report_path.read_text(encoding="utf-8"),
         report_path=report_path,
         html_path=html_path,
+        run_path=run_path,
+        provenance=provenance,
     )

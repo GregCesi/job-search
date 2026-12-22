@@ -165,7 +165,9 @@ def test_critere12_run_mlflow_sous_experience_reference(
     assert set(run_.data.metrics) == set(result.aggregates.as_dict())
 
     artifacts = client.list_artifacts(run_.info.run_id)
-    assert [a.path for a in artifacts] == [result.report_path.name]
+    assert sorted(a.path for a in artifacts) == sorted(
+        [result.report_path.name, result.run_path.name]
+    )
 
 
 # ---------------------------------------------------------------------------

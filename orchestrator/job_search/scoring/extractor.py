@@ -107,6 +107,12 @@ def extraction_version(model: str = _DEFAULT_MODEL) -> str:
     return f"{model}|p{digest}|s{SCHEMA_VERSION}"
 
 
+def prompt_text() -> str:
+    """The fixed part of the prompt, as sent with every offer: a run of the
+    reference dataset keeps it next to its score (TCK-430)."""
+    return f"{_SYSTEM_PROMPT}\n{_FEW_SHOT}"
+
+
 class OllamaUnavailable(RuntimeError):
     """Ollama injoignable, ou un modèle configuré n'y est pas installé (EXE-99)."""
 

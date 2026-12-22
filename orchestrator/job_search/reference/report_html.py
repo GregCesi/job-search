@@ -15,8 +15,14 @@ from datetime import datetime, timezone
 from html import escape
 
 from orchestrator.job_search.reference.dataset import ReferenceEntry
-from orchestrator.job_search.reference.metrics import AggregateMetrics, OfferComparison
-from orchestrator.job_search.reference.notes import SEUIL_REUSSITE
+from orchestrator.job_search.reference.metrics import (
+    AggregateMetrics,
+    OfferComparison,
+    field_readings,
+)
+from orchestrator.job_search.reference.notes import FORMULA_HISTORY, SEUIL_REUSSITE
+from orchestrator.job_search.reference.provenance import Provenance
+from orchestrator.job_search.reference.readings import FieldReading
 from orchestrator.job_search.sources.base import ExtractedFacts
 
 _LIBELLES = {
@@ -27,6 +33,9 @@ _LIBELLES = {
     "domaine": "Domaine",
     "role": "Niveau de rôle",
 }
+
+# Score field → field of the extracted facts, for the single-value fields.
+_SINGLE_VALUE = {"seniorite": "seniority", "domaine": "domain", "role": "role_level"}
 
 _CSS = """
 :root { --bg:#f4f5f7; --card:#fff; --ink:#1d2430; --muted:#6b7380; --line:#e3e6ea;
@@ -61,6 +70,9 @@ td { padding:10px 12px; border-top:1px solid var(--line); vertical-align:top; ov
 .badge.bad, .chip.bad { color:var(--bad); background:var(--bad-bg) }
 .badge.err, .chip.err { color:var(--err); background:var(--err-bg) }
 .chip { display:inline-block; margin:0 4px 4px 0; padding:1px 7px; border-radius:10px; font-size:12px }
+.warn { color:var(--mid); font-weight:600 }
+.answers { width:auto; margin:8px 0 4px } .answers td, .answers th { padding:4px 10px; text-align:right }
+.answers td:first-child, .answers th:first-child { text-align:left }
 .ko { color:var(--bad); font-weight:600 }
 .small { color:var(--muted); font-size:12px }
 details { margin-top:8px } summary { cursor:pointer; color:var(--muted); font-size:12px }
@@ -117,6 +129,56 @@ def _bandeau(agg: AggregateMetrics, comparisons: list[OfferComparison]) -> str:
     )
 
 
+def _moment(iso: str) -> str:
+    return datetime.fromisoformat(iso).strftime("%d/%m/%Y %H:%M UTC")
+
+
+def _code_cell(p: Provenance) -> str:
+    commit = f"commit {escape(p.commit)}" if p.commit else "commit inconnu"
+    if p.uncommitted is None:
+        return f'{commit}. <span class="warn">Impossible de savoir si tout était commité.</span>'
+    if not p.uncommitted:
+        return f"{commit}, tout était commité"
+    files = "".join(f"<div>{escape(f)}</div>" for f in p.uncommitted)
+    return (
+        f'{commit}. <span class="warn">Attention : du code n\'était pas commité, ce '
+        "commit ne suffit pas à retrouver la note.</span>"
+        f'<details><summary>Fichiers concernés</summary><div class="small">{files}</div>'
+        "</details>"
+    )
+
+
+def _provenance(p: Provenance | None) -> str:
+    """What produced the score, to compare two reports (TCK-430)."""
+    if p is None:
+        return ""
+    rows = [
+        ("Modèle", f"{escape(p.model)}, réponses du {_moment(p.answered_at)}"),
+        (
+            "Prompt",
+            f"{escape(p.extraction_version)} "
+            '<span class="small">(modèle | empreinte du prompt | version du schéma)'
+            "</span><details><summary>Texte exact du prompt</summary>"
+            f"<pre>{escape(p.prompt)}</pre></details>",
+        ),
+        ("Jeu", f"empreinte {escape(p.jeu_fingerprint)}"),
+        (
+            "Formule de note",
+            f"<b>v{p.formula_version}</b>, calculée le {_moment(p.graded_at)}. "
+            f"{escape(FORMULA_HISTORY[p.formula_version])}",
+        ),
+        ("Alias des technos", f"empreinte {escape(p.alias_fingerprint)}"),
+        ("Code", _code_cell(p)),
+    ]
+    body = "".join(
+        f"<tr><td>{label}</td><td>{value}</td></tr>" for label, value in rows
+    )
+    return (
+        "<h2>Ce qui a produit cette note</h2>"
+        f'<div class="wrap"><table><tbody>{body}</tbody></table></div>'
+    )
+
+
 def _moyennes_par_champ(comparisons: list[OfferComparison]) -> dict[str, str]:
     out = {}
     for champ in _LIBELLES:
@@ -126,10 +188,67 @@ def _moyennes_par_champ(comparisons: list[OfferComparison]) -> dict[str, str]:
     return out
 
 
+def _baseline_cells(reading: FieldReading | None) -> str:
+    """The score of a program that never reads the offer, and how many more or
+    fewer offers the model gets right (TCK-430)."""
+    if reading is None:
+        return '<td class="small">sans objet</td><td class="small">sans objet</td>'
+    gap = reading.n_right - reading.n_baseline_right
+    plural = "s" if abs(gap) > 1 else ""
+    if gap > 0:
+        verdict = f"{gap} offre{plural} de mieux"
+    elif gap < 0:
+        verdict = f'<span class="ko">{-gap} offre{plural} de moins</span>'
+    else:
+        verdict = "pareil"
+    return (
+        f"<td>{_pct(reading.baseline_share)} "
+        f'<span class="small">toujours « {escape(reading.baseline_value)} »</span></td>'
+        f"<td>{verdict}</td>"
+    )
+
+
+def _answers_table(label: str, reading: FieldReading) -> str:
+    """One row per true value, one column per answer of the model (TCK-430)."""
+    given = {a for row in reading.answers.values() for a in row}
+    columns: list[str | None] = [v for v in reading.answers if v in given]
+    columns += sorted(a for a in given if a is not None and a not in columns)
+    if None in given:
+        columns.append(None)
+    head = "".join(
+        f"<th>{escape(c) if c else 'extraction échouée'}</th>" for c in columns
+    )
+    rows = ""
+    for value, answers in reading.answers.items():
+        cells = "".join(
+            f"<td>{f'<b>{n}</b>' if c == value else n or ''}</td>"
+            for c, n in ((c, answers.get(c, 0)) for c in columns)
+        )
+        rows += (
+            f"<tr><td>{escape(value)}</td>{cells}<td>{reading.n_recognised(value)} "
+            f"sur {reading.n_expected(value)}</td></tr>"
+        )
+    return (
+        f"<details><summary>{label} : ce que le modèle a répondu pour chaque vraie "
+        f'valeur</summary><table class="answers"><tr><th>Vraie valeur</th>{head}'
+        f"<th>Reconnues</th></tr>{rows}</table>"
+        '<p class="small">Une ligne par vraie valeur, une colonne par réponse du '
+        "modèle. En gras, les bonnes réponses.</p></details>"
+    )
+
+
 def _par_champ(agg: AggregateMetrics, comparisons: list[OfferComparison]) -> str:
     moyennes = _moyennes_par_champ(comparisons)
+    readings = field_readings(comparisons)
     lignes = "".join(
-        f"<tr><td>{_LIBELLES[k]}</td><td>{v}</td></tr>" for k, v in moyennes.items()
+        f"<tr><td>{_LIBELLES[k]}</td><td>{v}</td>"
+        f"{_baseline_cells(readings.get(_SINGLE_VALUE.get(k, '')))}</tr>"
+        for k, v in moyennes.items()
+    )
+    tables = "".join(
+        _answers_table(_LIBELLES[k], readings[f])
+        for k, f in _SINGLE_VALUE.items()
+        if f in readings
     )
     secondaires = (
         f"Rappel du tri (catégorie, indicateur "
@@ -139,8 +258,11 @@ def _par_champ(agg: AggregateMetrics, comparisons: list[OfferComparison]) -> str
     return (
         "<h2>Notes par champ</h2>"
         '<div class="wrap"><table><thead><tr><th>Champ</th>'
-        "<th>Moyenne sur les offres</th></tr></thead>"
+        "<th>Moyenne sur les offres</th>"
+        "<th>En répondant toujours la valeur la plus fréquente</th>"
+        "<th>Le modèle fait</th></tr></thead>"
         f"<tbody>{lignes}</tbody></table></div>"
+        f"{tables}"
         f'<p class="small">{secondaires}</p>'
     )
 
@@ -338,6 +460,7 @@ def render_html(
     entries: dict[str, ReferenceEntry],
     *,
     now: datetime | None = None,
+    provenance: Provenance | None = None,
 ) -> str:
     quand = (now or datetime.now(timezone.utc)).strftime("%Y-%m-%d %H:%M UTC")
     titre = f"Rejeu du jeu de référence — {escape(model)}"
@@ -349,6 +472,7 @@ def render_html(
         f"<h1>{titre}</h1>"
         f'<div class="sub">{quand} · empreinte du jeu {escape(jeu_fp)}</div>'
         + _bandeau(aggregates, comparisons)
+        + _provenance(provenance)
         + _par_champ(aggregates, comparisons)
         + _tech_score(aggregates)
         + _ecarts(comparisons)

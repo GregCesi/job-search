@@ -236,10 +236,14 @@ fichiers = [
   "orchestrator/job_search/reference/dataset.py",
   "orchestrator/job_search/reference/metrics.py",
   "orchestrator/job_search/reference/notes.py",
+  "orchestrator/job_search/reference/provenance.py",
+  "orchestrator/job_search/reference/readings.py",
+  "orchestrator/job_search/reference/regrade.py",
   "orchestrator/job_search/reference/rejouer.py",
   "orchestrator/job_search/reference/replay.py",
   "orchestrator/job_search/reference/report.py",
   "orchestrator/job_search/reference/report_html.py",
+  "orchestrator/job_search/reference/run_file.py",
 ]
 
 [[systeme]]

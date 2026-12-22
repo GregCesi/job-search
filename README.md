@@ -91,6 +91,7 @@ Mesure la justesse d'une extraction (modèle ou prompt) contre un attendu écrit
 ```bash
 python -m orchestrator.job_search.reference.ajouter --ids 123,456     # ajoute des offres au jeu (préremplies, non relues)
 python -m orchestrator.job_search.reference.rejouer --model llama3    # rejoue les entrées relues, écrit un rapport + un run MLflow (expérience « reference »)
+python -m orchestrator.job_search.reference.regrade --run data/reference/reports/rejeu_….json  # renote les réponses d'un ancien run avec la formule actuelle, sans rappeler le modèle
 ```
 
 #### Règles d'annotation

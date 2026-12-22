@@ -3,7 +3,25 @@ TCK-221, EXE-107)."""
 
 from __future__ import annotations
 
-from orchestrator.job_search.reference.metrics import AggregateMetrics, OfferComparison
+from orchestrator.job_search.reference.metrics import (
+    AggregateMetrics,
+    OfferComparison,
+    field_readings,
+)
+from orchestrator.job_search.reference.notes import FORMULA_HISTORY
+from orchestrator.job_search.reference.provenance import Provenance
+
+
+def _provenance_lines(p: Provenance | None) -> list[str]:
+    if p is None:
+        return []
+    return [
+        f"Réponses du modèle : {p.answered_at}, note calculée : {p.graded_at}",
+        f"Version d'extraction (modèle, prompt, schéma) : {p.extraction_version}",
+        f"Formule de note : v{p.formula_version}. {FORMULA_HISTORY[p.formula_version]}",
+        f"Empreinte des alias : {p.alias_fingerprint}",
+        f"Code : commit {p.commit or 'inconnu'}, {p.code_state}",
+    ]
 
 
 def render_report(
@@ -11,20 +29,29 @@ def render_report(
     jeu_fp: str,
     aggregates: AggregateMetrics,
     comparisons: list[OfferComparison],
+    provenance: Provenance | None = None,
 ) -> str:
+    always = {
+        field: f" (en répondant toujours « {r.baseline_value} » : {r.baseline_share:.2%})"
+        for field, r in field_readings(comparisons).items()
+    }
     lines = [
         f"# Rejeu du jeu de référence — {model}",
         f"Empreinte du jeu : {jeu_fp}",
         f"Offres rejouées : {aggregates.n_offres}",
+        *_provenance_lines(provenance),
         "",
         "## Agrégats",
         f"- F1 technos par offre (macro) : {aggregates.technos_f1_moyen:.2%}",
         f"- F1 technos toutes ensemble (micro) : {aggregates.technos_f1_micro:.2%}",
         f"- Précision technos : {aggregates.technos_precision:.2%}",
         f"- Rappel technos : {aggregates.technos_rappel:.2%}",
-        f"- Séniorité juste : {aggregates.seniorite_part_juste:.2%}",
-        f"- Domaine juste : {aggregates.domaine_part_juste:.2%}",
-        f"- Niveau de rôle juste : {aggregates.niveau_role_part_juste:.2%}",
+        f"- Séniorité juste : {aggregates.seniorite_part_juste:.2%}"
+        f"{always.get('seniority', '')}",
+        f"- Domaine juste : {aggregates.domaine_part_juste:.2%}"
+        f"{always.get('domain', '')}",
+        f"- Niveau de rôle juste : {aggregates.niveau_role_part_juste:.2%}"
+        f"{always.get('role_level', '')}",
         f"- Extractions échouées : {aggregates.extractions_echouees_part:.2%}",
         f"- Durée médiane : {aggregates.duree_mediane_s:.2f}s",
         f"- Rappel du tri : {aggregates.rappel_tri:.2%}",

@@ -5,6 +5,8 @@ Transformation à la lecture (scoring), jamais à l'ingestion.
 La trace LLM garde le vocabulaire brut. Python pur, 0 LLM (architecture.md §4).
 """
 
+import hashlib
+import json
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -70,6 +72,13 @@ def load_alias_table(path: str | Path) -> AliasTable:
     exclude = frozenset(_key(e) for e in exclude_raw)
 
     return AliasTable(_index=index, _exclude=exclude)
+
+
+def table_fingerprint(table: AliasTable) -> str:
+    """Changes when an alias or an exclusion changes, not when a comment of
+    alias.yaml does (TCK-430: an alias moves the tech score)."""
+    content = json.dumps([sorted(table._index.items()), sorted(table._exclude)])
+    return hashlib.sha256(content.encode("utf-8")).hexdigest()[:8]
 
 
 def canonicalize(tech: str, table: AliasTable) -> str | None:

@@ -28,6 +28,24 @@ ECART_ROLE = "niveau de rôle faux"
 SEUIL_REUSSITE = 7.0
 
 
+# Version of the formula that turns the answers of the model into a score, this
+# module, `metrics` and the spelling rule of `aliases` together (TCK-430). Add a
+# line when the same answers would get another score; tests/test_tck430_* turns
+# red when the scores move and the version does not. Shown in the report.
+FORMULA_HISTORY = {
+    1: (
+        "Moyenne des six champs à poids égaux, technos au F1 par offre. Deux "
+        "écritures d'une même techno pouvaient compter comme une erreur."
+    ),
+    2: (
+        "Moyenne des six champs à poids égaux, technos au F1 par offre. Deux "
+        "écritures d'une même techno comptent comme une seule (majuscules, "
+        "espaces, tirets, underscores et points ignorés)."
+    ),
+}
+FORMULA_VERSION = max(FORMULA_HISTORY)
+
+
 def f1(trouvees: int, n_extrait: int, n_attendu: int) -> float:
     """Moyenne harmonique de la précision et du rappel d'une liste.
 

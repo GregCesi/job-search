@@ -30,6 +30,12 @@ from orchestrator.job_search.reference.notes import (
     f1,
     part_importance_juste,
 )
+from orchestrator.job_search.reference.readings import (
+    FIELDS,
+    FactsPair,
+    FieldReading,
+    read_field,
+)
 from orchestrator.job_search.scoring.aliases import (
     AliasTable,
     canonicalize,
@@ -273,6 +279,10 @@ class AggregateMetrics:
     technos_f1_micro: float = 0.0
     n_offres_sans_techno: int = 0
     n_offres_sans_techno_justes: int = 0
+    # TCK-430: score of always answering the most frequent true value.
+    seniority_baseline: float = 0.0
+    domain_baseline: float = 0.0
+    role_level_baseline: float = 0.0
 
     def as_dict(self) -> dict[str, float]:
         return {
@@ -286,6 +296,9 @@ class AggregateMetrics:
             "technos_f1_micro": self.technos_f1_micro,
             "n_offres_sans_techno": self.n_offres_sans_techno,
             "n_offres_sans_techno_justes": self.n_offres_sans_techno_justes,
+            "seniority_baseline": self.seniority_baseline,
+            "domain_baseline": self.domain_baseline,
+            "role_level_baseline": self.role_level_baseline,
             "technos_precision": self.technos_precision,
             "technos_rappel": self.technos_rappel,
             "seniorite_part_juste": self.seniorite_part_juste,
@@ -361,6 +374,22 @@ def _offers_without_expected_tech(comparisons: list[OfferComparison]) -> dict[st
     }
 
 
+def field_readings(comparisons: list[OfferComparison]) -> dict[str, FieldReading]:
+    """Baseline and answers per true value of each single-value field (TCK-430)."""
+    pairs: list[FactsPair] = [
+        (c.attendu, c.extrait) for c in comparisons if c.attendu is not None
+    ]
+    readings = {field: read_field(pairs, field) for field in FIELDS}
+    return {field: r for field, r in readings.items() if r is not None}
+
+
+def _baselines(comparisons: list[OfferComparison]) -> dict[str, float]:
+    return {
+        f"{field}_baseline": reading.baseline_share
+        for field, reading in field_readings(comparisons).items()
+    }
+
+
 def aggregate(comparisons: list[OfferComparison]) -> AggregateMetrics:
     """Précision/rappel technos, part juste par champ, part d'échecs, durée
     médiane (critères 7, 8) et rappel du tri (critère 9) ; notes moyennes par
@@ -391,4 +420,5 @@ def aggregate(comparisons: list[OfferComparison]) -> AggregateMetrics:
         **_pooled_techs(comparisons),
         **_offers_without_expected_tech(comparisons),
         **_moyennes_par_offre(comparisons),
+        **_baselines(comparisons),
     )
