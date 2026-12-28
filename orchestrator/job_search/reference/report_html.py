@@ -25,7 +25,7 @@ from orchestrator.job_search.reference.provenance import Provenance
 from orchestrator.job_search.reference.readings import FieldReading
 from orchestrator.job_search.sources.base import ExtractedFacts
 
-_LIBELLES = {
+FIELD_LABELS = {
     "technos": "Technos (F1)",
     "importance": "Importance des technos trouvées",
     "langues": "Langues exigées (F1)",
@@ -37,7 +37,7 @@ _LIBELLES = {
 # Score field → field of the extracted facts, for the single-value fields.
 _SINGLE_VALUE = {"seniorite": "seniority", "domaine": "domain", "role": "role_level"}
 
-_CSS = """
+CSS = """
 :root { --bg:#f4f5f7; --card:#fff; --ink:#1d2430; --muted:#6b7380; --line:#e3e6ea;
   --head:#2b2f36; --ok:#1f9d55; --ok-bg:#e3f5ea; --mid:#b8740b; --mid-bg:#fcf1dc;
   --bad:#cc3434; --bad-bg:#fbe3e3; --err:#7a7f87; --err-bg:#eceef1 }
@@ -92,7 +92,7 @@ def _pct(x: float) -> str:
     return f"{x:.0%}"
 
 
-def _stat(label: str, valeur: str) -> str:
+def stat(label: str, valeur: str) -> str:
     return f'<div class="stat"><div class="l">{label}</div><div class="v">{valeur}</div></div>'
 
 
@@ -118,18 +118,18 @@ def _bandeau(agg: AggregateMetrics, comparisons: list[OfferComparison]) -> str:
     mal_formees = sum(1 for c in comparisons if c.mal_formee)
     return (
         '<div class="top">'
-        + _stat("Offres rejouées", str(agg.n_offres))
-        + _stat("Note moyenne", f"{agg.note_moyenne:.2f} <small>/ 10</small>")
-        + _stat("Note technos", f"{agg.note_technos_moyenne:.2f} <small>/ 10</small>")
-        + _stat(f"Réussite (≥ {SEUIL_REUSSITE:g})", _pct(agg.taux_reussite))
-        + _stat("Extractions échouées", str(echecs))
-        + _stat("Sorties mal formées", str(mal_formees))
+        + stat("Offres rejouées", str(agg.n_offres))
+        + stat("Note moyenne", f"{agg.note_moyenne:.2f} <small>/ 10</small>")
+        + stat("Note technos", f"{agg.note_technos_moyenne:.2f} <small>/ 10</small>")
+        + stat(f"Réussite (≥ {SEUIL_REUSSITE:g})", _pct(agg.taux_reussite))
+        + stat("Extractions échouées", str(echecs))
+        + stat("Sorties mal formées", str(mal_formees))
         + _histogramme(comparisons)
         + "</div>"
     )
 
 
-def _moment(iso: str) -> str:
+def moment(iso: str) -> str:
     return datetime.fromisoformat(iso).strftime("%d/%m/%Y %H:%M UTC")
 
 
@@ -148,12 +148,12 @@ def _code_cell(p: Provenance) -> str:
     )
 
 
-def _provenance(p: Provenance | None) -> str:
+def provenance_section(p: Provenance | None) -> str:
     """What produced the score, to compare two reports (TCK-430)."""
     if p is None:
         return ""
     rows = [
-        ("Modèle", f"{escape(p.model)}, réponses du {_moment(p.answered_at)}"),
+        ("Modèle", f"{escape(p.model)}, réponses du {moment(p.answered_at)}"),
         (
             "Prompt",
             f"{escape(p.extraction_version)} "
@@ -164,7 +164,7 @@ def _provenance(p: Provenance | None) -> str:
         ("Jeu", f"empreinte {escape(p.jeu_fingerprint)}"),
         (
             "Formule de note",
-            f"<b>v{p.formula_version}</b>, calculée le {_moment(p.graded_at)}. "
+            f"<b>v{p.formula_version}</b>, calculée le {moment(p.graded_at)}. "
             f"{escape(FORMULA_HISTORY[p.formula_version])}",
         ),
         ("Alias des technos", f"empreinte {escape(p.alias_fingerprint)}"),
@@ -181,7 +181,7 @@ def _provenance(p: Provenance | None) -> str:
 
 def _moyennes_par_champ(comparisons: list[OfferComparison]) -> dict[str, str]:
     out = {}
-    for champ in _LIBELLES:
+    for champ in FIELD_LABELS:
         vals = [c.notes.par_champ()[champ] for c in comparisons]
         presentes = [v for v in vals if v is not None]
         out[champ] = _pct(sum(presentes) / len(presentes)) if presentes else "—"
@@ -241,12 +241,12 @@ def _par_champ(agg: AggregateMetrics, comparisons: list[OfferComparison]) -> str
     moyennes = _moyennes_par_champ(comparisons)
     readings = field_readings(comparisons)
     lignes = "".join(
-        f"<tr><td>{_LIBELLES[k]}</td><td>{v}</td>"
+        f"<tr><td>{FIELD_LABELS[k]}</td><td>{v}</td>"
         f"{_baseline_cells(readings.get(_SINGLE_VALUE.get(k, '')))}</tr>"
         for k, v in moyennes.items()
     )
     tables = "".join(
-        _answers_table(_LIBELLES[k], readings[f])
+        _answers_table(FIELD_LABELS[k], readings[f])
         for k, f in _SINGLE_VALUE.items()
         if f in readings
     )
@@ -468,11 +468,11 @@ def render_html(
         '<!DOCTYPE html>\n<html lang="fr"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
         f"<title>{titre} — {aggregates.note_moyenne:.2f}/10</title>"
-        f"<style>{_CSS}</style></head><body><main>"
+        f"<style>{CSS}</style></head><body><main>"
         f"<h1>{titre}</h1>"
         f'<div class="sub">{quand} · empreinte du jeu {escape(jeu_fp)}</div>'
         + _bandeau(aggregates, comparisons)
-        + _provenance(provenance)
+        + provenance_section(provenance)
         + _par_champ(aggregates, comparisons)
         + _tech_score(aggregates)
         + _ecarts(comparisons)

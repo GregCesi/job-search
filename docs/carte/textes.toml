@@ -233,6 +233,9 @@ fichiers = [
   "api/reference.py",
   "orchestrator/job_search/reference/__init__.py",
   "orchestrator/job_search/reference/ajouter.py",
+  "orchestrator/job_search/reference/baseline.py",
+  "orchestrator/job_search/reference/baseline_html.py",
+  "orchestrator/job_search/reference/compare.py",
   "orchestrator/job_search/reference/dataset.py",
   "orchestrator/job_search/reference/metrics.py",
   "orchestrator/job_search/reference/notes.py",
@@ -244,6 +247,8 @@ fichiers = [
   "orchestrator/job_search/reference/report.py",
   "orchestrator/job_search/reference/report_html.py",
   "orchestrator/job_search/reference/run_file.py",
+  "orchestrator/job_search/reference/series.py",
+  "orchestrator/job_search/reference/spread.py",
 ]
 
 [[systeme]]
