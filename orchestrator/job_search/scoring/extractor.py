@@ -34,8 +34,13 @@ _DEFAULT_HOST = os.getenv("OLLAMA_HOST", "http://localhost:11434")
 # (description plafonnée à 8000 chars + système + few-shot), réponse JSON < 1000.
 _NUM_CTX = 8192
 
+# Every part of the prompt sits in its own tag, on a line of its own: instructions, output
+# format, rules, examples, then the offer to analyze (TCK-390). The tags add no text.
 _SYSTEM_PROMPT = """\
+<instructions>
 You are a technical job offer analyzer. Extract facts from the job offer — no scoring, no opinion.
+</instructions>
+<output_format>
 Reply with a single valid JSON object, nothing else:
 {
   "seniority_required": "<junior|intermediate|senior|lead>",
@@ -47,7 +52,9 @@ Reply with a single valid JSON object, nothing else:
   "role_level": "<ic|lead|manager>",
   "langues_requises": ["<language>", ...]
 }
+</output_format>
 
+<rules>
 Rules:
 - seniority_required: junior=0-2 yrs, intermediate=2-5 yrs, senior=5-10 yrs, lead=tech lead or 10+ yrs or management.
 - techs_required: specific technology names only. Include implicit ones \
@@ -64,6 +71,7 @@ Rules:
 - langues_requises: list of human languages explicitly required by the offer \
 (e.g. ["français", "anglais", "allemand"]). Use the French name of each language. \
 Empty list if no language requirement is stated.
+</rules>
 """
 
 # Each example sits in its own tag, to show the model where the last one ends and the
@@ -100,6 +108,15 @@ Experience hint: Souhaitée
 </example>
 </examples>
 """
+
+# What surrounds the offer, filled in at each call. Apart from the examples so that the
+# version and the prompt saved with a run cover it too.
+_OFFER_BLOCK = """\
+<offer_to_analyze>
+Title: {title}
+Description: {description}
+{hints}</offer_to_analyze>
+Extract facts now:"""
 
 # Version du vocabulaire de sortie. À incrémenter à chaque changement de champ
 # ou d'énumération rendus par le modèle (TCK-211).
@@ -149,7 +166,7 @@ def extraction_version(model: str = _DEFAULT_MODEL) -> str:
     ciblée (`rescore --re-extract-stale`) sait alors quelles offres refaire.
     """
     payload = (
-        f"{_SYSTEM_PROMPT}\n{_FEW_SHOT}\nctx={_NUM_CTX}\ntemp={_TEMPERATURE}"
+        f"{prompt_text()}\nctx={_NUM_CTX}\ntemp={_TEMPERATURE}"
         f"\nmax_tokens={_MAX_ANSWER_TOKENS}"
         f"\nformat={json.dumps(answer_format(), sort_keys=True)}"
     )
@@ -158,9 +175,9 @@ def extraction_version(model: str = _DEFAULT_MODEL) -> str:
 
 
 def prompt_text() -> str:
-    """The fixed part of the prompt, as sent with every offer: a run of the
-    reference dataset keeps it next to its score (TCK-430)."""
-    return f"{_SYSTEM_PROMPT}\n{_FEW_SHOT}"
+    """The fixed part of the prompt, as sent with every offer, with the places left
+    for the offer: a run of the reference dataset keeps it next to its score (TCK-430)."""
+    return f"{_SYSTEM_PROMPT}\n{_FEW_SHOT}\n{_OFFER_BLOCK}"
 
 
 class OllamaUnavailable(RuntimeError):
@@ -249,15 +266,14 @@ def extract_facts(
     if offer.alternance:
         hints.append("Note: this is an apprenticeship offer (alternance).")
 
-    user_prompt = (
-        f"{_FEW_SHOT}\n"
-        f"Title: {offer.title}\n"
+    offer_block = _OFFER_BLOCK.format(
+        title=offer.title,
         # Garde-fou sécurité, pas troncature métier : 8000 chars ≈ 2000 tokens,
         # sous 50 % de la fenêtre 8192-token. Aucune offre réelle n'atteint ce seuil.
-        f"Description: {offer.description[:8000]}\n"
-        + ("\n".join(hints) + "\n" if hints else "")
-        + "Extract facts now:"
+        description=offer.description[:8000],
+        hints="".join(f"{hint}\n" for hint in hints),
     )
+    user_prompt = f"{_FEW_SHOT}\n{offer_block}"
 
     _last_raw = ""
     # Vrai dès qu'une tentative a renvoyé un texte non vide — même illisible
