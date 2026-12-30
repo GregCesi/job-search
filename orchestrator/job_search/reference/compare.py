@@ -15,7 +15,7 @@ from pathlib import Path
 from orchestrator.job_search.matching.profile import load_profile
 from orchestrator.job_search.paths import ALIAS_PATH, PROFILE_PATH
 from orchestrator.job_search.reference.baseline_html import LABELS, number
-from orchestrator.job_search.reference.changes import offer_changes
+from orchestrator.job_search.reference.changes import answered_everywhere, offer_changes
 from orchestrator.job_search.reference.changes_html import VERDICTS, render_changes
 from orchestrator.job_search.reference.dataset import (
     JEU_PATH,
@@ -26,6 +26,7 @@ from orchestrator.job_search.reference.replay import REPORTS_DIR
 from orchestrator.job_search.reference.series import LoadedSeries, load_series
 from orchestrator.job_search.reference.spread import (
     OFFER_STEP,
+    OVERALL,
     Gap,
     Series,
     compare,
@@ -64,6 +65,7 @@ def write_changes(
     after: LoadedSeries,
     gaps: dict[str, Gap],
     entries: dict[str, ReferenceEntry],
+    readable: tuple[int, Gap] | None = None,
     *,
     alias_table: AliasTable,
     reports_dir: Path = REPORTS_DIR,
@@ -74,9 +76,19 @@ def write_changes(
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
     path = reports_dir / f"changes_{model}_{stamp}.html"
     path.write_text(
-        render_changes(before, after, gaps, offers, entries), encoding="utf-8"
+        render_changes(before, after, gaps, offers, entries, readable),
+        encoding="utf-8",
     )
     return path
+
+
+def gap_without_refusals(before: Series, after: Series) -> tuple[int, Gap] | None:
+    """Number of offers never refused, and their gap. `None` when no offer was
+    refused, or when every one was."""
+    old, new = answered_everywhere(before, after)
+    if len(old[0]) in (0, len(before[0])):
+        return None
+    return len(old[0]), compare(old, new)[OVERALL]
 
 
 def main() -> None:
@@ -96,7 +108,15 @@ def main() -> None:
     )
     gaps = compare(before.runs, after.runs)
     print(render_comparison(before.runs, after.runs, gaps))
-    path = write_changes(before, after, gaps, entries, alias_table=table)
+    readable = gap_without_refusals(before.runs, after.runs)
+    if readable:
+        n_offers, gap = readable
+        print(
+            f"Sans les offres refusées au moins une fois ({n_offers} offres) : "
+            f"{number(gap.before, OVERALL)} → {number(gap.after, OVERALL)}, "
+            f"{VERDICTS[gap.verdict]}"
+        )
+    path = write_changes(before, after, gaps, entries, readable, alias_table=table)
     print(f"Page des différences : {path}")
 
 

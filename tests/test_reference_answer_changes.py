@@ -23,10 +23,14 @@ from orchestrator.job_search.reference.changes import (
     NEUTRAL,
     REFUSED,
     WORSE,
+    chance_of_shift,
     count_effects,
     offer_changes,
 )
-from orchestrator.job_search.reference.compare import write_changes
+from orchestrator.job_search.reference.compare import (
+    gap_without_refusals,
+    write_changes,
+)
 from orchestrator.job_search.reference.dataset import ReferenceEntry
 from orchestrator.job_search.reference.metrics import compare_offer
 from orchestrator.job_search.reference.provenance import current_provenance
@@ -92,9 +96,24 @@ def test_a_field_changes_when_its_usual_answer_does():
     (change,) = _changes([senior] * 3, [senior, junior, junior]).changes
     assert (change.field, change.expected) == ("seniority", "junior")
     assert change.after == Counter(junior=2, senior=1)
-    assert change.effect == BETTER and change.may_be_luck
-    (firm,) = _changes([senior] * 3, [junior] * 3).changes
-    assert not firm.may_be_luck
+    assert change.effect == BETTER
+
+
+def test_a_change_is_firm_when_enough_runs_changed_their_mind():
+    senior, junior = _facts(seniority="senior"), _facts()
+
+    def may_be_luck(before: int, after: int) -> bool:
+        """Runs out of five that answer junior, before and after."""
+        (change,) = _changes(
+            [junior] * before + [senior] * (5 - before),
+            [junior] * after + [senior] * (5 - after),
+        ).changes
+        return change.may_be_luck
+
+    assert not may_be_luck(0, 5) and not may_be_luck(0, 4) and not may_be_luck(1, 5)
+    assert may_be_luck(1, 4) and may_be_luck(2, 5) and may_be_luck(2, 3)
+    # Fisher's exact test, 0 of 5 against 4 of 5: 2 * 5 / 210.
+    assert chance_of_shift(0, 5, 4, 5) == pytest.approx(10 / 210)
 
 
 def test_techs_are_read_one_by_one():
@@ -132,6 +151,21 @@ def test_an_answer_no_longer_refused():
     assert effects["seniority"] == BETTER and effects["français"] == BETTER
     assert effects["java"] == NEUTRAL and effects["python"] == NEUTRAL
     assert all(c.before == Counter({REFUSED: 2}) for c in offer.changes)
+
+
+def test_gap_without_the_refused_offers():
+    def run(first, second):
+        return {
+            i: compare_offer(i, facts, EXPECTED, PROFILE, TABLE, 1.0)
+            for i, facts in (("1", first), ("2", second))
+        }
+
+    good, wrong = _facts(), _facts(seniority="senior")
+    before, after = [run(None, good)] * 2, [run(good, wrong)] * 2
+    n_offers, gap = gap_without_refusals(before, after)
+    # Offer 1 is repaired and hides that offer 2 gets worse.
+    assert n_offers == 1 and gap.value < 0
+    assert gap_without_refusals(after, after) is None
 
 
 def test_effects_are_counted_per_field():
@@ -174,7 +208,7 @@ def test_page_shows_annotation_before_and_after(tmp_path):
     assert "1 · offer &lt;1&gt;" in html and "raw &lt;answer&gt;" in html
     assert "2 <small>sur 2</small> → 0 <small>sur 2</small>" in html
     assert "réponse refusée <span class='small'>2/2</span>" in html
-    assert "Offres dont la note monte : 1" in html
+    assert "peuvent être le hasard : 1" in html  # two runs per side prove nothing
     assert "m|old" in html and "imposé à Ollama" in html
 
 

@@ -13,6 +13,7 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from math import comb
 from statistics import mean
 
 from orchestrator.job_search.reference.metrics import language_set, tech_importances
@@ -36,6 +37,22 @@ PRESENT = "present"
 BETTER, WORSE, NEUTRAL = "better", "worse", "neutral"
 
 Answers = list[ExtractedFacts | None]
+
+# Below this chance of seeing such a shift without any real change, a change is
+# not put down to luck. With five runs per side: 0 to 4 runs passes, 1 to 4 not.
+LUCK_LIMIT = 0.05
+
+
+def chance_of_shift(old: int, n_old: int, new: int, n_new: int) -> float:
+    """Fisher's exact test, two-sided: an answer given by `old` runs out of `n_old`
+    before and `new` out of `n_new` after. How often would luck alone split them at
+    least as far?"""
+    total = old + new
+    ways = {
+        k: comb(n_old, k) * comb(n_new, total - k)
+        for k in range(max(0, total - n_new), min(n_old, total) + 1)
+    }
+    return sum(w for w in ways.values() if w <= ways[old]) / sum(ways.values())
 
 
 @dataclass(frozen=True)
@@ -61,9 +78,13 @@ class Change:
 
     @property
     def may_be_luck(self) -> bool:
-        """One same answer was given on both sides: repeating the runs without
-        changing anything could have flipped the usual answer too."""
-        return bool(set(self.before) & set(self.after))
+        """The runs did not move far enough from one answer to the other:
+        repeating them without changing anything could have done it too."""
+        n, m = self.before.total(), self.after.total()
+        return all(
+            chance_of_shift(self.before[v], n, self.after[v], m) >= LUCK_LIMIT
+            for v in (usual(self.before), usual(self.after))
+        )
 
 
 @dataclass(frozen=True)
@@ -195,6 +216,18 @@ def offer_changes(
             )
         )
     return out
+
+
+def answered_everywhere(before: Series, after: Series) -> tuple[Series, Series]:
+    """Both series without the offers refused at least once: what the change does
+    to the answers that were already readable."""
+    kept = [
+        i for i in before[0] if not any(r[i].extraction_failed for r in before + after)
+    ]
+    return (
+        [{i: run[i] for i in kept} for run in before],
+        [{i: run[i] for i in kept} for run in after],
+    )
 
 
 def count_effects(offers: list[OfferChanges]) -> dict[str, Counter[str]]:
