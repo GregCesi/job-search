@@ -72,6 +72,7 @@ def load_series(
             today,
             extraction_version=origin.extraction_version,
             prompt=origin.prompt,
+            output_format=origin.output_format,
             answered_at=origin.answered_at,
         ),
         answered_at=[o.answered_at for o, _ in loaded],

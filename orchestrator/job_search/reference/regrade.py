@@ -57,6 +57,7 @@ def regrade(
         today,
         extraction_version=old.extraction_version,
         prompt=old.prompt,
+        output_format=old.output_format,
         answered_at=old.answered_at,
     )
     aggregates = aggregate(comparisons)

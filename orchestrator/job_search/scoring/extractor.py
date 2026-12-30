@@ -10,9 +10,11 @@ import json
 import os
 import warnings
 from datetime import datetime, timezone
+from typing import Literal, get_args
 
 import ollama
 from dotenv import load_dotenv
+from pydantic import BaseModel, ConfigDict
 
 from orchestrator.job_search.scoring.tracing import TRACE_PATH, LLMTrace, _write_trace
 from orchestrator.job_search.sources.base import (
@@ -93,16 +95,54 @@ Experience hint: Souhaitée
 # ou d'énumération rendus par le modèle (TCK-211).
 SCHEMA_VERSION = 1
 _TEMPERATURE = 0.1
+# Cap on one answer. With an imposed format the model cannot stop before the JSON
+# is closed, so a list repeated forever would never end: on 15 December 2026 one
+# answer reached 296,947 characters. The longest valid one had 3,243, about 1,200
+# tokens. A cut answer is not valid JSON and is asked again.
+_MAX_ANSWER_TOKENS = 2048
+
+
+# What the model must answer, imposed on Ollama as a JSON schema (TCK-416). Same
+# fields, values and order as the JSON shown in the prompt. Apart from
+# `ExtractedFacts`, which stores the result: there, some fields have a default and
+# the domain is any string, so its schema would let the model skip them. A comment
+# and not a docstring: a docstring would enter the schema, hence the version.
+class _ModelAnswer(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    seniority_required: SeniorityLevel
+    techs_required: list[TechRequirement]
+    domain: Literal[
+        "ai_engineering",
+        "data_engineering",
+        "data_science",
+        "backend",
+        "devops",
+        "fullstack",
+        "embedded",
+        "other",
+    ]
+    role_level: RoleLevel
+    langues_requises: list[str]
+
+
+def answer_format() -> dict:
+    """The JSON schema sent to Ollama with every offer."""
+    return _ModelAnswer.model_json_schema()
 
 
 def extraction_version(model: str = _DEFAULT_MODEL) -> str:
-    """Identifie une extraction : modèle + empreinte (prompts, num_ctx, température) + schéma.
+    """Identifie une extraction : modèle + empreinte (prompts, options, format) + schéma.
 
     Deux offres de même version ont été extraites dans les mêmes conditions.
     Changer le prompt, le modèle ou le schéma change la version : la réextraction
     ciblée (`rescore --re-extract-stale`) sait alors quelles offres refaire.
     """
-    payload = f"{_SYSTEM_PROMPT}\n{_FEW_SHOT}\nctx={_NUM_CTX}\ntemp={_TEMPERATURE}"
+    payload = (
+        f"{_SYSTEM_PROMPT}\n{_FEW_SHOT}\nctx={_NUM_CTX}\ntemp={_TEMPERATURE}"
+        f"\nmax_tokens={_MAX_ANSWER_TOKENS}"
+        f"\nformat={json.dumps(answer_format(), sort_keys=True)}"
+    )
     digest = hashlib.sha256(payload.encode("utf-8")).hexdigest()[:8]
     return f"{model}|p{digest}|s{SCHEMA_VERSION}"
 
@@ -172,16 +212,7 @@ def ensure_models_available(host: str, models: list[str]) -> None:
 _SENIORITY_VALID = {s.value for s in SeniorityLevel}
 _ROLE_VALID = {r.value for r in RoleLevel}
 _IMPORTANCE_VALID = {"core", "required", "nice_to_have"}
-_DOMAIN_VALID = {
-    "ai_engineering",
-    "data_engineering",
-    "data_science",
-    "backend",
-    "devops",
-    "fullstack",
-    "embedded",
-    "other",
-}
+_DOMAIN_VALID = set(get_args(_ModelAnswer.model_fields["domain"].annotation))
 _EXPERIENCE_HINT = {"D": "Débutant accepté", "S": "Souhaitée", "E": "Exigée"}
 
 
@@ -232,7 +263,13 @@ def extract_facts(
                     {"role": "system", "content": _SYSTEM_PROMPT},
                     {"role": "user", "content": user_prompt},
                 ],
-                options={"temperature": _TEMPERATURE, "num_ctx": _NUM_CTX},
+                # The shape is guaranteed, not the values: parsing stays defensive.
+                format=answer_format(),
+                options={
+                    "temperature": _TEMPERATURE,
+                    "num_ctx": _NUM_CTX,
+                    "num_predict": _MAX_ANSWER_TOKENS,
+                },
                 # Raisonnement coupé : sur gemma4:12b il consomme la fenêtre et
                 # rend une réponse vide (done_reason=length, TCK-200).
                 think=False,

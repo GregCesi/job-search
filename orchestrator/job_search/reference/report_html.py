@@ -10,6 +10,7 @@ Python contre l'annotation, sans modèle juge.
 
 from __future__ import annotations
 
+import json
 from collections import Counter
 from datetime import datetime, timezone
 from html import escape
@@ -148,6 +149,16 @@ def _code_cell(p: Provenance) -> str:
     )
 
 
+def _format_cell(p: Provenance) -> str:
+    if p.output_format is None:
+        return "demandé dans le prompt, sans rien imposer"
+    schema = escape(json.dumps(p.output_format, ensure_ascii=False, indent=2))
+    return (
+        "imposé à Ollama par un schéma JSON"
+        f"<details><summary>Schéma envoyé</summary><pre>{schema}</pre></details>"
+    )
+
+
 def provenance_section(p: Provenance | None) -> str:
     """What produced the score, to compare two reports (TCK-430)."""
     if p is None:
@@ -161,6 +172,7 @@ def provenance_section(p: Provenance | None) -> str:
             "</span><details><summary>Texte exact du prompt</summary>"
             f"<pre>{escape(p.prompt)}</pre></details>",
         ),
+        ("Format de la réponse", _format_cell(p)),
         ("Jeu", f"empreinte {escape(p.jeu_fingerprint)}"),
         (
             "Formule de note",

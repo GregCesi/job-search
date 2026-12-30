@@ -17,7 +17,11 @@ from pathlib import Path
 from orchestrator.job_search.paths import REPO_ROOT
 from orchestrator.job_search.reference.notes import FORMULA_VERSION
 from orchestrator.job_search.scoring.aliases import AliasTable, table_fingerprint
-from orchestrator.job_search.scoring.extractor import extraction_version, prompt_text
+from orchestrator.job_search.scoring.extractor import (
+    answer_format,
+    extraction_version,
+    prompt_text,
+)
 
 # Folders whose content can change a score. A modified document elsewhere in the
 # repository must not raise the warning.
@@ -28,7 +32,9 @@ CODE_FOLDERS = ("orchestrator", "profiles")
 class Provenance:
     """`uncommitted` is `None` when git could not answer. `answered_at` is when
     the model replied, `graded_at` when the score was computed: they differ when
-    an old run is graded again with a newer formula."""
+    an old run is graded again with a newer formula. `output_format` is the JSON
+    schema imposed on the answer; `None` for the runs before TCK-416, where only
+    the prompt asked for JSON."""
 
     model: str
     extraction_version: str
@@ -40,6 +46,7 @@ class Provenance:
     uncommitted: list[str] | None
     answered_at: str
     graded_at: str
+    output_format: dict | None = None
 
     @property
     def code_state(self) -> str:
@@ -100,4 +107,5 @@ def current_provenance(
         uncommitted=uncommitted,
         answered_at=now,
         graded_at=now,
+        output_format=answer_format(),
     )
