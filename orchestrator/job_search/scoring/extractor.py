@@ -66,7 +66,11 @@ Rules:
 Empty list if no language requirement is stated.
 """
 
+# Each example sits in its own tag, to show the model where the last one ends and the
+# real offer starts: on some offers it answers with the techs of example 3 (TCK-390).
 _FEW_SHOT = """\
+<examples>
+<example>
 Example 1 — IC role, mixed importance:
 Title: Développeur IA / LLM (H/F)
 Description: Vous concevez des architectures RAG en production avec LangGraph et FastAPI. \
@@ -74,14 +78,18 @@ Stack cœur : Python, LangChain, LangGraph, PostgreSQL, Docker. \
 Maîtrise de Python et LangChain exigée. Git souhaité. Kubernetes serait un plus.
 Experience hint: Souhaitée
 → {"seniority_required": "intermediate", "techs_required": [{"name": "python", "importance": "core"}, {"name": "rag", "importance": "core"}, {"name": "langchain", "importance": "core"}, {"name": "langgraph", "importance": "required"}, {"name": "fastapi", "importance": "required"}, {"name": "postgresql", "importance": "required"}, {"name": "docker", "importance": "required"}, {"name": "git", "importance": "required"}, {"name": "kubernetes", "importance": "nice_to_have"}], "domain": "ai_engineering", "role_level": "ic", "langues_requises": []}
+</example>
 
+<example>
 Example 2 — Tech lead role:
 Title: Tech Lead Data / ML (H/F)
 Description: Vous pilotez une équipe de 5 data engineers. Référent technique sur notre stack Spark/Databricks. \
 Recrutement et montée en compétences de l'équipe. Expertise Python et Spark indispensable. SQL, Airflow requis. Kafka apprécié.
 Experience hint: Exigée
 → {"seniority_required": "lead", "techs_required": [{"name": "python", "importance": "core"}, {"name": "spark", "importance": "core"}, {"name": "databricks", "importance": "required"}, {"name": "sql", "importance": "required"}, {"name": "airflow", "importance": "required"}, {"name": "kafka", "importance": "nice_to_have"}], "domain": "data_engineering", "role_level": "lead", "langues_requises": ["français", "anglais"]}
+</example>
 
+<example>
 Example 3 — Backend IC, legacy stack:
 Title: Développeur Java Backend (H/F)
 Description: Développement de microservices Java/Spring Boot, exposition REST, intégration PostgreSQL. \
@@ -89,6 +97,8 @@ Docker et CI/CD Jenkins sont utilisés. Angular côté client (équipe frontend 
 Kafka ou RabbitMQ serait un plus.
 Experience hint: Souhaitée
 → {"seniority_required": "intermediate", "techs_required": [{"name": "java", "importance": "core"}, {"name": "spring", "importance": "core"}, {"name": "postgresql", "importance": "required"}, {"name": "docker", "importance": "required"}, {"name": "jenkins", "importance": "required"}, {"name": "kafka", "importance": "nice_to_have"}, {"name": "rabbitmq", "importance": "nice_to_have"}], "domain": "backend", "role_level": "ic", "langues_requises": []}
+</example>
+</examples>
 """
 
 # Version du vocabulaire de sortie. À incrémenter à chaque changement de champ
