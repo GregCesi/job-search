@@ -93,7 +93,7 @@ python -m orchestrator.job_search.reference.ajouter --ids 123,456     # ajoute d
 python -m orchestrator.job_search.reference.rejouer --model llama3    # rejoue les entrées relues, écrit un rapport + un run MLflow (expérience « reference »)
 python -m orchestrator.job_search.reference.regrade --run data/reference/reports/rejeu_….json  # renote les réponses d'un ancien run avec la formule actuelle, sans rappeler le modèle
 python -m orchestrator.job_search.reference.baseline --runs <run>.json …  # note de référence de plusieurs runs identiques, avec sa marge de hasard
-python -m orchestrator.job_search.reference.compare --before <run>.json … --after <run>.json …  # dit si l'écart entre deux prompts est un progrès ou du hasard
+python -m orchestrator.job_search.reference.compare --before <run>.json … --after <run>.json …  # dit si l'écart entre deux prompts est un progrès ou du hasard, et écrit une page des réponses qui changent
 ```
 
 #### Comment le jeu a été construit

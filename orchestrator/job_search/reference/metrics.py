@@ -76,7 +76,8 @@ def compare_fields(
     }
 
 
-def _langues(facts: ExtractedFacts) -> set[str]:
+def language_set(facts: ExtractedFacts) -> set[str]:
+    """Languages of an answer, compared without case."""
     return {lang.strip().lower() for lang in facts.langues_requises if lang.strip()}
 
 
@@ -85,11 +86,11 @@ def compare_langues(
 ) -> tuple[list[str], list[str], list[str]]:
     """Langues trouvées, manquées et inventées, sans tenir compte de la casse
     (TCK-422 : le prompt demande les langues exigées)."""
-    ext, exp = _langues(extracted), _langues(expected)
+    ext, exp = language_set(extracted), language_set(expected)
     return sorted(ext & exp), sorted(exp - ext), sorted(ext - exp)
 
 
-def _importances(facts: ExtractedFacts, table: AliasTable) -> dict[str, str]:
+def tech_importances(facts: ExtractedFacts, table: AliasTable) -> dict[str, str]:
     """Nom canonique → importance ; à nom répété, la première écriture gagne."""
     out: dict[str, str] = {}
     for tech in facts.techs_required:
@@ -107,7 +108,7 @@ def compare_importances(
 ) -> list[tuple[str, str, str]]:
     """Parmi les technos trouvées, celles dont l'importance diffère de
     l'attendu : (nom, importance attendue, importance sortie) (TCK-422)."""
-    ext, exp = _importances(extracted, table), _importances(expected, table)
+    ext, exp = tech_importances(extracted, table), tech_importances(expected, table)
     return [(n, exp[n], ext[n]) for n in trouvees if exp[n] != ext[n]]
 
 
@@ -219,7 +220,7 @@ def compare_offer(
             champs_ok={"seniority": False, "domain": False, "role_level": False},
             categorie_attendu=categorie_attendu,
             duration_seconds=duration_seconds,
-            langues_manquees=sorted(_langues(expected)),
+            langues_manquees=sorted(language_set(expected)),
             attendu=expected,
             reponse_brute=reponse_brute,
         )
