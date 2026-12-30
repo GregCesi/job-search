@@ -235,6 +235,8 @@ fichiers = [
   "orchestrator/job_search/reference/ajouter.py",
   "orchestrator/job_search/reference/baseline.py",
   "orchestrator/job_search/reference/baseline_html.py",
+  "orchestrator/job_search/reference/changes.py",
+  "orchestrator/job_search/reference/changes_html.py",
   "orchestrator/job_search/reference/compare.py",
   "orchestrator/job_search/reference/dataset.py",
   "orchestrator/job_search/reference/metrics.py",
