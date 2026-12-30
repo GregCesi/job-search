@@ -25,6 +25,7 @@ job-search/
 - `.claude/rules/quality-gate.md` — la barre de fin de ticket, passée par `bash scripts/barre.sh`.
 - `.claude/rules/workflow.md` — le régime d'exécution : lecture du ticket, points d'arrêt, verdict et entrée Journal.
 - Règles d'architecture — `architecture.md`, `pipeline.md`, `scoring.md`, `sources.md`, `stack.md`, `frontend.md`.
+- `.claude/rules/conventions.md` : les noms de fichiers et de tests, la langue du code, la forme des documents.
 
 Les outils ECC (skills, agents, commandes) sont des moyens. Ils ne remplacent
 aucune de ces règles, et une note d'évaluation ECC n'est pas un verdict.

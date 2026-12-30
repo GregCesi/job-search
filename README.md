@@ -86,7 +86,7 @@ python -m orchestrator.job_search.rescore --dry-run --profile profiles/moi.yaml 
 
 ### Jeu de référence
 
-Mesure la justesse d'une extraction (modèle ou prompt) contre un attendu écrit à la main, hors ingestion (TCK-221).
+Mesure la justesse d'une extraction (modèle ou prompt) contre un attendu écrit à la main, hors ingestion. Le jeu annoté vit dans `data/`, hors git ; les commandes le reçoivent par `--jeu data/reference/annotation/jeu-annote.json`.
 
 ```bash
 python -m orchestrator.job_search.reference.ajouter --ids 123,456     # ajoute des offres au jeu (préremplies, non relues)
@@ -96,14 +96,25 @@ python -m orchestrator.job_search.reference.baseline --runs <run>.json …  # no
 python -m orchestrator.job_search.reference.compare --before <run>.json … --after <run>.json …  # dit si l'écart entre deux prompts est un progrès ou du hasard
 ```
 
+#### Comment le jeu a été construit
+
+1. **Premier jet** : 60 offres réelles annotées à la main, sans voir les réponses du modèle.
+2. **Relecture** : les annotations sont relues une par une, et chaque cas ambigu devient une règle écrite dans un guide.
+3. **Lecture des erreurs du modèle** : chaque champ faux reçoit une cause. Certaines fois, c'est l'annotation qui avait tort.
+4. **Correction** : ces annotations sont corrigées d'après le texte de l'offre, le guide est mis à jour, et la note de référence est recalculée sur les mêmes réponses du modèle.
+
+Chaque rapport affiche l'empreinte du jeu qui a servi à noter. Deux notes ne se comparent que si elles viennent de la même version du jeu : quand le jeu est corrigé, la note bouge sans que le modèle ait changé. Limite connue : la correction s'est faite après avoir vu les réponses du modèle.
+
 #### Règles d'annotation
 
-Écrites le 23 novembre 2026 (TCK-367), après une relecture complète du jeu. L'attendu se rédige avant de regarder la sortie du modèle : relire une extraction déjà faite revient à la valider.
+L'attendu se rédige avant de regarder la sortie du modèle : relire une extraction déjà faite revient à la valider.
 
-- **Langue exigée** : seulement si l'offre l'écrit. La langue de rédaction de l'annonce est détectée en Python (`ad_language`), sans modèle.
-- **Termes génériques** (api, database, ai, ml, automatisation) : retirés si un terme concret de la même offre les couvre, gardés sinon. Une offre sans aucune techno sort en `no_tech`.
-- **Alternatives** (« A ou B », « X (A, B) ») : chaque élément au niveau de l'exigence. Le schéma ne sait pas dire « l'un des deux » ; c'est une limite connue, qui pénalise un candidat qui n'en a qu'un.
-- **Importance** : `core` pour ce que l'offre met au centre (titre, « expert », « solide maîtrise », premier élément du must have) ; `required` pour ce qui est exigé sans insistance ; `nice_to_have` seulement si l'offre le dit (« nice to have », « un plus », « souhaité », « preferred »). Avec les poids du calcul (3, 2 et 0,5), c'est la frontière entre `required` et `nice_to_have` qui coûte le plus cher.
+- **Langues** : la langue dans laquelle l'offre est rédigée, plus toute langue qu'elle exige. Une langue donnée comme un atout n'entre pas.
+- **Technos** : ce qui s'installe, s'exécute ou sert à coder, plus les techniques d'IA nommées (RAG, fine-tuning). Les pratiques et les catégories (agile, CI/CD) n'entrent pas.
+- **Technos implicites** : comptées quand un seul outil vient à l'esprit (« conteneurisation » donne `docker`). Si plusieurs sont possibles, aucune n'entre.
+- **Alternatives** (« A ou B ») : chaque élément au niveau de l'exigence. Le schéma ne sait pas dire « l'un des deux », ce qui pénalise un candidat qui n'en a qu'un.
+- **Importance** : `core` pour la techno principale du poste, une ou deux en général ; `required` par défaut ; `nice_to_have` seulement si l'offre le dit (« un plus », « souhaité »).
+- **Séniorité** : les années écrites priment. Si l'offre accepte deux niveaux, le plus bas ; si elle ne dit rien, `intermediate`.
 
 Une techno qui ne rejoint pas son nom dans le profil est un manque d'alias : il se corrige dans `profiles/alias.yaml` dès qu'il est vu.
 
